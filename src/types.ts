@@ -27,17 +27,29 @@ export interface Vote {
   id: string;
   candidateId: string;
   voterEmail: string;
+  voterName?: string;
+  voterPhone?: string;
   amount: number;
-  paymentStatus: 'pending' | 'completed' | 'failed';
+  paymentStatus: 'pending' | 'completed' | 'failed' | 'cancelled';
+  paymentMethod?: string;
   transactionId: string;
   createdAt: string;
+  failureReason?: string;
+  validatedAt?: string;
 }
 
 export interface Settings {
-  moneyFusionApiKey: string;
-  moneyFusionMerchantId: string;
+  fedaPayPublicKey: string;
+  fedaPaySecretKey: string;
   votePrice: number;
+  voteGoal?: number;
   isVotingEnabled: boolean;
+  moneyFusionApiKey?: string;
+  moneyFusionMerchantId?: string;
+  showEligibilityBadge?: boolean;
+  isGoalEligibilityEnabled?: boolean;
+  useTopRankEligibility?: boolean;
+  topRankCount?: number;
 }
 
 export interface UserProfile {
@@ -99,4 +111,19 @@ export interface PartnerRequest {
   createdAt: string;
   status: 'pending' | 'approved' | 'declined';
 }
+
+export interface Withdrawal {
+  id: string;
+  amount: number;
+  paymentMethod: 'momo_mtn' | 'momo_moov' | 'momo_celtiis' | 'wave' | 'bank_transfer' | 'other';
+  phoneNumber?: string;
+  accountName: string;
+  accountNumber?: string;
+  bankName?: string;
+  status: 'completed' | 'pending' | 'cancelled';
+  notes?: string;
+  createdAt: string;
+  createdBy: string;
+}
+
 

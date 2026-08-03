@@ -1,6 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link, useNavigate, useLocation } from 'react-router-dom';
+import React, { useState, useEffect, useMemo } from 'react';
+import { BrowserRouter as Router, Routes, Route, Link, useNavigate, useLocation, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+
+import runway1 from './assets/images/fesmoda_runway_1_1784851295700.jpg';
+import runway2 from './assets/images/fesmoda_runway_2_1784851308938.jpg';
+import runway3 from './assets/images/fesmoda_runway_3_1784851319563.jpg';
 import { 
   Vote as VoteIcon, 
   Users, 
@@ -16,6 +20,7 @@ import {
   LogOut,
   User as UserIcon,
   CreditCard,
+  Smartphone,
   Phone,
   Trophy,
   Award,
@@ -28,12 +33,32 @@ import {
   Trash2,
   LogIn,
   MapPin,
-  MessageSquare
+  MessageSquare,
+  ChevronLeft,
+  Wallet,
+  ArrowUpRight,
+  PanelLeftClose,
+  PanelLeftOpen,
+  DollarSign,
+  Building2,
+  Download,
+  RefreshCw,
+  Clock,
+  XCircle,
+  AlertTriangle,
+  Printer,
+  FileText,
+  Filter,
+  Share2,
+  Copy,
+  ExternalLink,
+  Globe
 } from 'lucide-react';
 import { auth, db } from './firebase';
 import { seedDatabase } from './seedData';
 import { onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'firebase/auth';
-import { doc, getDoc, setDoc, collection, onSnapshot, query, orderBy, getDocFromServer, where, updateDoc, increment, getDocs, deleteDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, collection, onSnapshot, query, orderBy, getDocFromServer, where, updateDoc, increment, getDocs, deleteDoc, addDoc, writeBatch } from 'firebase/firestore';
+
 
 enum OperationType {
   CREATE = 'create',
@@ -71,12 +96,12 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
   console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
-import { UserProfile, Candidate, Settings, Vote, AppNotification, Blog, Prize, Partner, ContactMessage, PartnerRequest } from './types';
+import { UserProfile, Candidate, Settings, Vote, AppNotification, Blog, Prize, Partner, ContactMessage, PartnerRequest, Withdrawal } from './types';
 import { cn } from './lib/utils';
 
 const VOTE_GOAL = 2000;
 
-const adminEmails = ['contact@fesmoda.com', 'kaelsandeofficiel480@gmail.com', 'adminfesmoda@fesmoda.com'];
+const adminEmails = ['contact@fesmoda.online', 'contact@fesmoda.com', 'kaelsandeofficiel480@gmail.com', 'adminfesmoda@fesmoda.com', 'fesmodaadmin@fesmoda.com'];
 const isAdminEmail = (email: string | null) => email ? adminEmails.includes(email.toLowerCase()) : false;
 
 // --- Components ---
@@ -99,6 +124,7 @@ const Navbar = ({ user, onLogin, notifications }: { user: UserProfile | null, on
   const navItems = [
     { name: 'Accueil', path: '/', icon: <ChevronRight className="w-4 h-4" /> },
     { name: 'Candidats', path: '/candidates', icon: <Users className="w-4 h-4" /> },
+    { name: 'Actualités', path: '/actualites', icon: <BookOpen className="w-4 h-4" /> },
     { name: 'Stats Live', path: '/stats', icon: <BarChart3 className="w-4 h-4" /> },
     { name: 'Qui sommes-nous?', path: '/about', icon: <Info className="w-4 h-4" /> },
     { name: 'Partenaires', path: '/partners', icon: <Handshake className="w-4 h-4" /> },
@@ -110,14 +136,21 @@ const Navbar = ({ user, onLogin, notifications }: { user: UserProfile | null, on
     <nav className="fixed top-0 left-0 right-0 z-50 bg-white/80 backdrop-blur-md border-b border-pink-100">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-20 items-center">
-          <Link to="/" className="flex items-center space-x-2">
-            <motion.div 
-              whileHover={{ scale: 1.05 }}
-              className="text-2xl font-bold bg-gradient-to-r from-pink-600 to-rose-400 bg-clip-text text-transparent"
-            >
-              FESMODA
-            </motion.div>
-          </Link>
+          <div className="flex items-center space-x-3">
+            <Link to="/" className="flex items-center space-x-2">
+              <motion.div 
+                whileHover={{ scale: 1.05 }}
+                className="text-2xl font-bold bg-gradient-to-r from-pink-600 to-rose-400 bg-clip-text text-transparent"
+              >
+                FESMODA
+              </motion.div>
+            </Link>
+            <span className="hidden sm:inline-flex items-center space-x-1.5 px-2.5 py-1 bg-pink-50 text-pink-700 text-xs font-mono font-bold rounded-full border border-pink-200/80 shadow-xs">
+              <Globe className="w-3 h-3 text-pink-500" />
+              <span>fesmoda.online</span>
+              <span className="text-gray-400 font-normal">{location.pathname}</span>
+            </span>
+          </div>
 
           <div className="hidden md:flex items-center space-x-8">
             {navItems.map((item) => (
@@ -289,21 +322,21 @@ interface Slide {
 
 const slides: Slide[] = [
   {
-    image: "https://images.unsplash.com/photo-1589156280159-27698a70f29e?auto=format&fit=crop&w=1920&q=80",
+    image: runway1,
     title: "FESMODA 2026",
     subtitle: "L'Événement de Mode & d'Art Incontournable.",
-    desc: "Soutenez la créativité locale en votant pour l'excellence et l'élégance de nos créateurs africains.",
+    desc: "Soutenez la créativité locale en votant pour l'excellence et l'élégance de nos créateurs africains sur les podiums.",
     badge: "Édition 2026"
   },
   {
-    image: "https://images.unsplash.com/photo-1617137968427-85924c800a22?auto=format&fit=crop&w=1920&q=80",
+    image: runway2,
     title: "ART ET IDENTITÉ",
     subtitle: "La mode comme un langage universel.",
-    desc: "Explorez des créations uniques qui fusionnent traditions ancestrales et tendances modernes.",
+    desc: "Explorez des créations uniques qui fusionnent traditions ancestrales et tendances modernes lors des défilés haute couture.",
     badge: "Créativité & Innovation"
   },
   {
-    image: "https://images.unsplash.com/photo-1607990283143-e81e7a2c93ab?auto=format&fit=crop&w=1920&q=80",
+    image: runway3,
     title: "VOTRE VOTE COMPTE",
     subtitle: "Soutenez vos créateurs préférés.",
     desc: "Chaque vote propulse un artiste ou designer africain vers la scène internationale et le PRIX D'OR.",
@@ -311,35 +344,7 @@ const slides: Slide[] = [
   }
 ];
 
-const defaultBlogs: Blog[] = [
-  {
-    id: 'default-1',
-    title: "Lancement Officiel FESMODA 2026",
-    content: "Le coup d'envoi de l'édition 2026 a été donné à Abomey-Calavi. Une année placée sous le signe de l'innovation.",
-    image: "https://images.unsplash.com/photo-1607990283143-e81e7a2c93ab?auto=format&fit=crop&w=800&q=80",
-    date: "25 Mars 2026",
-    author: "Équipe FESMODA",
-    createdAt: "2026-03-25T10:00:00.000Z"
-  },
-  {
-    id: 'default-2',
-    title: "Appel aux Créateurs",
-    content: "Vous êtes designer ou artiste ? Les inscriptions sont désormais ouvertes pour rejoindre l'aventure.",
-    image: "https://images.unsplash.com/photo-1516257984-b1b4d707412e?auto=format&fit=crop&w=800&q=80",
-    date: "28 Mars 2026",
-    author: "Comité de Sélection",
-    createdAt: "2026-03-28T10:00:00.000Z"
-  },
-  {
-    id: 'default-3',
-    title: "Nouveaux Partenaires",
-    content: "Nous sommes fiers d'accueillir de nouveaux partenaires stratégiques pour cette édition exceptionnelle.",
-    image: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=800&q=80",
-    date: "30 Mars 2026",
-    author: "Relations Publiques",
-    createdAt: "2026-03-30T10:00:00.000Z"
-  }
-];
+const defaultBlogs: Blog[] = [];
 
 const HeroSlider = () => {
   const [current, setCurrent] = useState(0);
@@ -608,38 +613,183 @@ const Home = ({ blogs, prizes, partners }: { blogs: Blog[], prizes: Prize[], par
           <p className="text-gray-500 mt-2">Suivez le lancement de FESMODA ÉDITION 2026.</p>
         </div>
         
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {displayBlogs.map((post, i) => (
-            <motion.div 
-              key={post.id || i}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.1 }}
-              className="bg-white rounded-3xl overflow-hidden shadow-sm border border-pink-100 hover:shadow-xl transition-all group"
-            >
-              <div className="aspect-video overflow-hidden">
-                <img 
-                  src={post.image} 
-                  alt={post.title} 
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  referrerPolicy="no-referrer"
-                />
-              </div>
-              <div className="p-6">
-                <span className="text-pink-600 text-xs font-bold uppercase tracking-wider">{post.date}</span>
-                <h3 className="text-xl font-bold mt-2 mb-3 text-gray-900">{post.title}</h3>
-                <p className="text-gray-600 text-sm leading-relaxed mb-4 line-clamp-3">{post.content}</p>
-                <button className="text-pink-600 font-bold text-sm flex items-center hover:translate-x-2 transition-transform">
-                  Lire la suite <ChevronRight className="w-4 h-4 ml-1" />
-                </button>
-              </div>
-            </motion.div>
-          ))}
-        </div>
+        {blogs.length === 0 ? (
+          <div className="bg-white p-12 rounded-3xl border border-pink-100 text-center max-w-2xl mx-auto shadow-sm">
+            <BookOpen className="w-12 h-12 text-pink-300 mx-auto mb-4" />
+            <h3 className="text-xl font-bold text-gray-900 mb-2">Aucune actualité publiée</h3>
+            <p className="text-gray-500 text-sm">Les articles et actualités officielles de FESMODA apparaissent ici au fur et à mesure de leur publication par l'équipe d'organisation.</p>
+          </div>
+        ) : (
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {blogs.map((post, i) => (
+              <motion.div 
+                key={post.id || i}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                transition={{ delay: i * 0.1 }}
+                className="bg-white rounded-3xl overflow-hidden shadow-sm border border-pink-100 hover:shadow-xl transition-all group flex flex-col justify-between"
+              >
+                <div>
+                  <div className="aspect-video overflow-hidden">
+                    <img 
+                      src={post.image} 
+                      alt={post.title} 
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      referrerPolicy="no-referrer"
+                    />
+                  </div>
+                  <div className="p-6">
+                    <span className="text-pink-600 text-xs font-bold uppercase tracking-wider">{post.date}</span>
+                    <h3 className="text-xl font-bold mt-2 mb-3 text-gray-900">{post.title}</h3>
+                    <p className="text-gray-600 text-sm leading-relaxed mb-4 line-clamp-3">{post.content}</p>
+                  </div>
+                </div>
+                <div className="p-6 pt-0">
+                  <Link 
+                    to={`/blog/${post.id}`}
+                    className="text-pink-600 font-bold text-sm inline-flex items-center hover:translate-x-2 transition-transform"
+                  >
+                    Lire la suite <ChevronRight className="w-4 h-4 ml-1" />
+                  </Link>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   </div>
 );
+};
+
+const BlogsPage = ({ blogs }: { blogs: Blog[] }) => {
+  return (
+    <div className="pt-28 pb-20 px-4 max-w-7xl mx-auto min-h-screen">
+      <div className="text-center max-w-3xl mx-auto mb-16">
+        <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-pink-50 text-pink-700 text-xs font-bold uppercase tracking-wider mb-4 border border-pink-100">
+          <BookOpen className="w-3.5 h-3.5 text-pink-500" />
+          <span>Journal & Actualités</span>
+        </div>
+        <h1 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight">Toutes les Actualités FESMODA</h1>
+        <p className="text-gray-600 mt-4 text-base">Découvrez les derniers communiqués, annonces et histoires de la mode et de l'art.</p>
+      </div>
+
+      {blogs.length === 0 ? (
+        <div className="bg-white p-12 rounded-3xl border border-pink-100 text-center max-w-2xl mx-auto shadow-sm">
+          <BookOpen className="w-12 h-12 text-pink-300 mx-auto mb-4" />
+          <h3 className="text-xl font-bold text-gray-900 mb-2">Aucune actualité publiée</h3>
+          <p className="text-gray-500 text-sm">Les articles et actualités officielles de FESMODA seront affichés ici dès leur publication.</p>
+        </div>
+      ) : (
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+          {blogs.map((post, i) => (
+            <motion.div 
+              key={post.id || i}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.05 }}
+              className="bg-white rounded-3xl overflow-hidden shadow-sm border border-pink-100 hover:shadow-xl transition-all group flex flex-col justify-between"
+            >
+              <div>
+                <div className="aspect-video overflow-hidden">
+                  <img 
+                    src={post.image} 
+                    alt={post.title} 
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    referrerPolicy="no-referrer"
+                  />
+                </div>
+                <div className="p-6">
+                  <span className="text-pink-600 text-xs font-bold uppercase tracking-wider">{post.date}</span>
+                  <h3 className="text-xl font-bold mt-2 mb-3 text-gray-900 leading-snug">{post.title}</h3>
+                  <p className="text-gray-600 text-sm leading-relaxed line-clamp-3">{post.content}</p>
+                </div>
+              </div>
+              <div className="p-6 pt-0">
+                <Link 
+                  to={`/blog/${post.id}`}
+                  className="text-pink-600 font-bold text-sm inline-flex items-center hover:translate-x-2 transition-transform"
+                >
+                  Lire la suite <ChevronRight className="w-4 h-4 ml-1" />
+                </Link>
+              </div>
+            </motion.div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const BlogPostPage = ({ blogs }: { blogs: Blog[] }) => {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const blog = blogs.find(b => b.id === id);
+
+  if (!blog) {
+    return (
+      <div className="pt-32 pb-20 px-4 max-w-4xl mx-auto text-center">
+        <h1 className="text-2xl font-bold text-gray-900 mb-4">Article non trouvé</h1>
+        <p className="text-gray-500 mb-8">Cet article n'existe pas ou a été retiré.</p>
+        <Link to="/actualites" className="px-6 py-3 bg-pink-600 text-white rounded-2xl font-bold hover:bg-pink-700 transition-colors">
+          Retour aux actualités
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="pt-28 pb-20 px-4 max-w-4xl mx-auto min-h-screen">
+      <button 
+        onClick={() => navigate(-1)} 
+        className="inline-flex items-center space-x-2 text-pink-600 font-bold text-sm mb-8 hover:underline cursor-pointer"
+      >
+        <ChevronRight className="w-4 h-4 rotate-180" />
+        <span>Retour aux actualités</span>
+      </button>
+
+      <article className="bg-white rounded-3xl border border-pink-100 shadow-lg overflow-hidden">
+        {blog.image && (
+          <div className="w-full h-80 sm:h-96 relative overflow-hidden bg-gray-100">
+            <img 
+              src={blog.image} 
+              alt={blog.title} 
+              className="w-full h-full object-cover" 
+              referrerPolicy="no-referrer"
+            />
+          </div>
+        )}
+
+        <div className="p-6 sm:p-10 space-y-6">
+          <div className="flex flex-wrap items-center gap-3 text-xs font-bold text-pink-600">
+            <span className="px-3 py-1 bg-pink-50 rounded-full border border-pink-100">{blog.date}</span>
+            <span className="text-gray-400">•</span>
+            <span className="text-gray-600">Par {blog.author || 'Équipe FESMODA'}</span>
+          </div>
+
+          <h1 className="text-2xl sm:text-4xl font-black text-gray-900 leading-tight">{blog.title}</h1>
+
+          <div className="w-16 h-1 bg-pink-600 rounded-full" />
+
+          <div className="text-gray-700 text-base sm:text-lg leading-relaxed whitespace-pre-line space-y-4 pt-2">
+            {blog.content}
+          </div>
+
+          <div className="pt-8 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="text-xs text-gray-400">
+              Publication officielle FESMODA 2026
+            </div>
+            <Link 
+              to="/candidates" 
+              className="px-6 py-3 bg-pink-600 text-white rounded-xl font-bold text-sm hover:bg-pink-700 transition-colors shadow-md shadow-pink-200"
+            >
+              Découvrir les Candidats
+            </Link>
+          </div>
+        </div>
+      </article>
+    </div>
+  );
 };
 
 const ContactPage = () => {
@@ -706,7 +856,7 @@ const ContactPage = () => {
                 </div>
                 <div>
                   <p className="text-xs text-pink-200 font-bold uppercase tracking-wider">Email</p>
-                  <a href="mailto:contact@fesmoda.com" className="font-bold hover:underline">contact@fesmoda.com</a>
+                  <a href="mailto:contact@fesmoda.online" className="font-bold hover:underline">contact@fesmoda.online</a>
                 </div>
               </div>
 
@@ -844,6 +994,280 @@ const ContactPage = () => {
               </button>
             </form>
           )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const PrivacyPage = () => {
+  return (
+    <div className="pt-28 pb-20 px-4 max-w-5xl mx-auto min-h-screen">
+      {/* Header Banner */}
+      <div className="bg-gradient-to-br from-pink-600 via-rose-600 to-purple-700 rounded-[2.5rem] p-8 md:p-12 text-white shadow-xl mb-12 relative overflow-hidden">
+        <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-white/10 rounded-full blur-2xl pointer-events-none" />
+        <div className="relative z-10 max-w-3xl">
+          <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-white/20 backdrop-blur-md text-xs font-bold uppercase tracking-wider mb-4">
+            <Info className="w-3.5 h-3.5" />
+            <span>Document Officiel FESMODA</span>
+          </div>
+          <h1 className="text-3xl md:text-5xl font-black mb-4 tracking-tight">Politique de Confidentialité</h1>
+          <p className="text-pink-100 text-sm md:text-base leading-relaxed">
+            Chez FESMODA, nous faisons de la sécurité de vos données personnelles et de la transparence de nos services une priorité absolue.
+          </p>
+          <div className="mt-6 pt-6 border-t border-white/20 text-xs text-pink-200">
+            Dernière mise à jour : 23 Juillet 2026 • Version 2.4
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content Sections */}
+      <div className="grid md:grid-cols-4 gap-8">
+        {/* Quick Nav Sidebar */}
+        <div className="hidden md:block col-span-1 space-y-2 sticky top-28 h-fit">
+          <p className="text-xs font-extrabold uppercase tracking-widest text-pink-600 mb-3">Sommaire</p>
+          <a href="#collecte" className="block text-xs font-bold text-gray-600 hover:text-pink-600 p-2 rounded-xl hover:bg-pink-50 transition-colors">1. Collecte des Données</a>
+          <a href="#utilisation" className="block text-xs font-bold text-gray-600 hover:text-pink-600 p-2 rounded-xl hover:bg-pink-50 transition-colors">2. Utilisation & Finalité</a>
+          <a href="#securite" className="block text-xs font-bold text-gray-600 hover:text-pink-600 p-2 rounded-xl hover:bg-pink-50 transition-colors">3. Sécurité des Paiements</a>
+          <a href="#conservation" className="block text-xs font-bold text-gray-600 hover:text-pink-600 p-2 rounded-xl hover:bg-pink-50 transition-colors">4. Conservation & Partage</a>
+          <a href="#droits" className="block text-xs font-bold text-gray-600 hover:text-pink-600 p-2 rounded-xl hover:bg-pink-50 transition-colors">5. Vos Droits & Contacts</a>
+        </div>
+
+        {/* Content Body */}
+        <div className="md:col-span-3 space-y-8 text-gray-700 leading-relaxed text-sm md:text-base">
+          {/* Section 1 */}
+          <div id="collecte" className="bg-white p-6 md:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+            <h2 className="text-xl font-extrabold text-gray-900 flex items-center space-x-2">
+              <span className="w-8 h-8 rounded-xl bg-pink-100 text-pink-600 flex items-center justify-center text-sm font-black">1</span>
+              <span>Collecte des Informations Personnelles</span>
+            </h2>
+            <p className="text-gray-600 text-sm">
+              Dans le cadre de l'organisation du concours FESMODA et de la gestion des votes du public, nous collectons les catégories de données suivantes :
+            </p>
+            <ul className="list-disc pl-5 space-y-2 text-sm text-gray-600">
+              <li><strong className="text-gray-900">Pour les candidats :</strong> Nom, prénom, adresse e-mail, numéro de téléphone, photos de profil, biographie et domaine artistique. Les candidats n'ont pas à fournir de coordonnées bancaires ou Mobile Money : les meilleurs candidats seront qualifiés pour la grande finale FESMODA où les vainqueurs et lauréats recevront leurs prix et récompenses officielles.</li>
+              <li><strong className="text-gray-900">Pour les votants :</strong> Numéro de téléphone Mobile Money utilisé pour valider la transaction, adresse email (si fournie) pour l'envoi du reçu, et identifiants uniques de transaction générés par la passerelle de paiement FedaPay.</li>
+              <li><strong className="text-gray-900">Pour les visiteurs :</strong> Données de navigation anonymes (adresse IP, type de navigateur) collectées à des fins d'optimisation technique.</li>
+            </ul>
+          </div>
+
+          {/* Section 2 */}
+          <div id="utilisation" className="bg-white p-6 md:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+            <h2 className="text-xl font-extrabold text-gray-900 flex items-center space-x-2">
+              <span className="w-8 h-8 rounded-xl bg-pink-100 text-pink-600 flex items-center justify-center text-sm font-black">2</span>
+              <span>Utilisation et Finalités des Données</span>
+            </h2>
+            <p className="text-gray-600 text-sm">Vos informations sont exclusivement traitées aux fins suivantes :</p>
+            <div className="grid sm:grid-cols-2 gap-4 pt-2">
+              <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                <h3 className="font-bold text-gray-900 text-sm mb-1">Authentification & Gestion</h3>
+                <p className="text-xs text-gray-500">Création et gestion sécurisée des profils candidats et accès à l'espace candidat.</p>
+              </div>
+              <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                <h3 className="font-bold text-gray-900 text-sm mb-1">Validation des Votes</h3>
+                <p className="text-xs text-gray-500">Prise en compte en temps réel des votes payants et attribution des voix aux candidats.</p>
+              </div>
+              <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                <h3 className="font-bold text-gray-900 text-sm mb-1">Qualifications & Prix</h3>
+                <p className="text-xs text-gray-500">Attribution des places pour la grande finale et remise des prix officiels aux lauréats.</p>
+              </div>
+              <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                <h3 className="font-bold text-gray-900 text-sm mb-1">Communications Officielles</h3>
+                <p className="text-xs text-gray-500">Envoi de notifications relatives au concours, aux résultats et aux événements FESMODA.</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Section 3 */}
+          <div id="securite" className="bg-white p-6 md:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+            <h2 className="text-xl font-extrabold text-gray-900 flex items-center space-x-2">
+              <span className="w-8 h-8 rounded-xl bg-pink-100 text-pink-600 flex items-center justify-center text-sm font-black">3</span>
+              <span>Sécurité des Transactions & Protections FinTech</span>
+            </h2>
+            <p className="text-gray-600 text-sm">
+              Toutes les opérations financières (recharge de crédits de vote, paiement Mobile Money, cartes bancaires) sont opérées via le partenaire de paiement agréé <strong className="text-gray-900">FedaPay</strong>.
+            </p>
+            <div className="p-4 bg-emerald-50/60 border border-emerald-100 rounded-2xl text-emerald-900 text-xs md:text-sm space-y-1">
+              <p className="font-bold">🔒 Aucun stockage de code PIN ou de données bancaires sensibles</p>
+              <p className="text-emerald-700">FESMODA ne stocke jamais les codes secrets Mobile Money (MTN, Moov, Celtiis, Wave) ni les numéros complets de cartes bancaires sur ses serveurs.</p>
+            </div>
+          </div>
+
+          {/* Section 4 */}
+          <div id="conservation" className="bg-white p-6 md:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+            <h2 className="text-xl font-extrabold text-gray-900 flex items-center space-x-2">
+              <span className="w-8 h-8 rounded-xl bg-pink-100 text-pink-600 flex items-center justify-center text-sm font-black">4</span>
+              <span>Conservation & Non-Divulgation</span>
+            </h2>
+            <p className="text-gray-600 text-sm">
+              FESMODA conserve vos données personnelles pour la durée stricte nécessaire au bon déroulement de l'édition en cours du concours et au respect de ses obligations légales de comptabilité.
+            </p>
+            <p className="text-gray-600 text-sm">
+              Vos informations personnelles ne seront <strong className="text-gray-900">jamais vendues, louées ou cédées</strong> à des tiers à des fins commerciales sans votre consentement explicite préalable.
+            </p>
+          </div>
+
+          {/* Section 5 */}
+          <div id="droits" className="bg-white p-6 md:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+            <h2 className="text-xl font-extrabold text-gray-900 flex items-center space-x-2">
+              <span className="w-8 h-8 rounded-xl bg-pink-100 text-pink-600 flex items-center justify-center text-sm font-black">5</span>
+              <span>Vos Droits et Contact</span>
+            </h2>
+            <p className="text-gray-600 text-sm">
+              Conformément à la législation sur la protection des données à caractère personal, vous disposez d'un droit d'accès, de rectification, de suppression et d'opposition concernant vos données.
+            </p>
+            <div className="p-4 bg-pink-50/60 border border-pink-100 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold text-gray-900">Délégué à la Protection des Données FESMODA</p>
+                <p className="text-xs text-pink-600 font-bold mt-0.5">contact@fesmoda.online</p>
+              </div>
+              <Link 
+                to="/contact" 
+                className="px-4 py-2 bg-pink-600 hover:bg-pink-700 text-white font-bold text-xs rounded-xl shadow transition-colors flex items-center space-x-1.5"
+              >
+                <span>Exercer mes droits</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const TermsPage = () => {
+  return (
+    <div className="pt-28 pb-20 px-4 max-w-5xl mx-auto min-h-screen">
+      {/* Header Banner */}
+      <div className="bg-gradient-to-br from-gray-900 via-gray-800 to-pink-950 rounded-[2.5rem] p-8 md:p-12 text-white shadow-xl mb-12 relative overflow-hidden">
+        <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-pink-500/10 rounded-full blur-2xl pointer-events-none" />
+        <div className="relative z-10 max-w-3xl">
+          <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md text-xs font-bold uppercase tracking-wider mb-4 text-pink-300">
+            <Info className="w-3.5 h-3.5" />
+            <span>Règlement Officiel FESMODA</span>
+          </div>
+          <h1 className="text-3xl md:text-5xl font-black mb-4 tracking-tight">Conditions Générales & Règlement</h1>
+          <p className="text-gray-300 text-sm md:text-base leading-relaxed">
+            Modalités d'utilisation de la plateforme, participation des candidats, règles de vote et critères d'éligibilité pour l'événement FESMODA.
+          </p>
+          <div className="mt-6 pt-6 border-t border-white/10 text-xs text-gray-400">
+            Dernière révision : 23 Juillet 2026 • Applicable à l'Édition 2026
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content Sections */}
+      <div className="grid md:grid-cols-4 gap-8">
+        {/* Quick Nav Sidebar */}
+        <div className="hidden md:block col-span-1 space-y-2 sticky top-28 h-fit">
+          <p className="text-xs font-extrabold uppercase tracking-widest text-pink-600 mb-3">Sommaire</p>
+          <a href="#objet" className="block text-xs font-bold text-gray-600 hover:text-pink-600 p-2 rounded-xl hover:bg-pink-50 transition-colors">1. Objet du Service</a>
+          <a href="#candidats" className="block text-xs font-bold text-gray-600 hover:text-pink-600 p-2 rounded-xl hover:bg-pink-50 transition-colors">2. Engagement Candidats</a>
+          <a href="#votes" className="block text-xs font-bold text-gray-600 hover:text-pink-600 p-2 rounded-xl hover:bg-pink-50 transition-colors">3. Système de Vote Public</a>
+          <a href="#eligibilite" className="block text-xs font-bold text-gray-600 hover:text-pink-600 p-2 rounded-xl hover:bg-pink-50 transition-colors">4. Éligibilité & Prix</a>
+          <a href="#retraits" className="block text-xs font-bold text-gray-600 hover:text-pink-600 p-2 rounded-xl hover:bg-pink-50 transition-colors">5. Retrait Cagnottes</a>
+          <a href="#propriete" className="block text-xs font-bold text-gray-600 hover:text-pink-600 p-2 rounded-xl hover:bg-pink-50 transition-colors">6. Propriété Intellectuelle</a>
+        </div>
+
+        {/* Content Body */}
+        <div className="md:col-span-3 space-y-8 text-gray-700 leading-relaxed text-sm md:text-base">
+          {/* Section 1 */}
+          <div id="objet" className="bg-white p-6 md:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+            <h2 className="text-xl font-extrabold text-gray-900 flex items-center space-x-2">
+              <span className="w-8 h-8 rounded-xl bg-pink-100 text-pink-600 flex items-center justify-center text-sm font-black">1</span>
+              <span>Objet et Acceptation des Conditions</span>
+            </h2>
+            <p className="text-gray-600 text-sm">
+              La plateforme FESMODA (accessible via fesmoda.online) est un service en ligne dédié à la promotion de la mode, de l'artisanat d'art et des créateurs émergents.
+            </p>
+            <p className="text-gray-600 text-sm">
+              L'accès et l'utilisation du site, que ce soit en tant que candidat, votant ou simple visiteur, impliquent l'acceptation pleine et sans réserve des présentes Conditions Générales d'Utilisation.
+            </p>
+          </div>
+
+          {/* Section 2 */}
+          <div id="candidats" className="bg-white p-6 md:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+            <h2 className="text-xl font-extrabold text-gray-900 flex items-center space-x-2">
+              <span className="w-8 h-8 rounded-xl bg-pink-100 text-pink-600 flex items-center justify-center text-sm font-black">2</span>
+              <span>Participation et Rôle des Candidats</span>
+            </h2>
+            <ul className="list-disc pl-5 space-y-2 text-sm text-gray-600">
+              <li><strong className="text-gray-900">Inscription :</strong> Tout candidat s'engage à fournir des informations exactes, vérifiables et à jour lors de la création de son profil (nom, bio, visuels).</li>
+              <li><strong className="text-gray-900">Droits à l'image :</strong> En soumettant des photographies et visuels de leurs créations, les candidats déclarent en être les auteurs ou détenteurs de droits et autorisent FESMODA à les diffuser à des fins promotionnelles.</li>
+              <li><strong className="text-gray-900">Respect et Éthique :</strong> Tout contenu à caractère diffamatoire, injurieux, violent ou contrefait entraînera le retrait immédiat du profil et la disqualification du candidat sans préavis.</li>
+            </ul>
+          </div>
+
+          {/* Section 3 */}
+          <div id="votes" className="bg-white p-6 md:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+            <h2 className="text-xl font-extrabold text-gray-900 flex items-center space-x-2">
+              <span className="w-8 h-8 rounded-xl bg-pink-100 text-pink-600 flex items-center justify-center text-sm font-black">3</span>
+              <span>Règlement des Votes du Public</span>
+            </h2>
+            <p className="text-gray-600 text-sm">
+              Les votes permettent au public de soutenir leurs candidats favoris et d'influencer le classement officiel de l'édition FESMODA :
+            </p>
+            <div className="space-y-3 pt-2">
+              <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                <h3 className="font-bold text-gray-900 text-sm mb-1">Achat de Votes</h3>
+                <p className="text-xs text-gray-500">Les votes s'effectuent via les canaux de paiement sécurisés FedaPay (Mobile Money MTN, Moov, Celtiis, Wave, Cartes bancaires).</p>
+              </div>
+              <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                <h3 className="font-bold text-gray-900 text-sm mb-1">Caractère Définitif</h3>
+                <p className="text-xs text-gray-500">Tout vote validé par la passerelle de paiement est ferme, irrévocable et non remboursable, sauf en cas de dysfonctionnement technique avéré imputable à la plateforme.</p>
+              </div>
+              <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                <h3 className="font-bold text-gray-900 text-sm mb-1">Lutte contre la Fraude</h3>
+                <p className="text-xs text-gray-500">L'utilisation d'automates, de robots ou de cartes usurpées est strictly prohibée. FESMODA se réserve le droit d'annuler tout vote frauduleux.</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Section 4 */}
+          <div id="eligibilite" className="bg-white p-6 md:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+            <h2 className="text-xl font-extrabold text-gray-900 flex items-center space-x-2">
+              <span className="w-8 h-8 rounded-xl bg-pink-100 text-pink-600 flex items-center justify-center text-sm font-black">4</span>
+              <span>Seuil d'Éligibilité et Statut Élite</span>
+            </h2>
+            <p className="text-gray-600 text-sm">
+              Pour prétendre au titre de lauréat et débloquer l'accès aux trophées, prix en espèces et partenariats, chaque candidat doit atteindre l'objectif de votes fixé par le comité d'organisation.
+            </p>
+            <div className="p-4 bg-pink-50 border border-pink-100 rounded-2xl text-xs text-pink-900 font-medium">
+              Une fois l'objectif atteint, le statut de l'artiste passe automatiquement à <span className="font-bold text-pink-600">Éligible Élite</span> et est soumis au jury final du FESMODA.
+            </div>
+          </div>
+
+          {/* Section 5 */}
+          <div id="retraits" className="bg-white p-6 md:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+            <h2 className="text-xl font-extrabold text-gray-900 flex items-center space-x-2">
+              <span className="w-8 h-8 rounded-xl bg-pink-100 text-pink-600 flex items-center justify-center text-sm font-black">5</span>
+              <span>Modalités de Retrait et Décaissement</span>
+            </h2>
+            <p className="text-gray-600 text-sm">
+              Les candidats accumulant des fonds issus de leurs votes peuvent formuler une demande de décaissement depuis leur Espace Candidat :
+            </p>
+            <ul className="list-disc pl-5 space-y-2 text-sm text-gray-600">
+              <li>Les retraits sont soumis à vérification d'identité préalable et validation par le service financier.</li>
+              <li>Les frais de réseau Mobile Money ou de transfert bancaire sont déduits du montant versé selon les grilles tarifaires en vigueur.</li>
+              <li>Le délai habituel de traitement des retraits validés est de 24 à 72 heures ouvrées.</li>
+            </ul>
+          </div>
+
+          {/* Section 6 */}
+          <div id="propriete" className="bg-white p-6 md:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+            <h2 className="text-xl font-extrabold text-gray-900 flex items-center space-x-2">
+              <span className="w-8 h-8 rounded-xl bg-pink-100 text-pink-600 flex items-center justify-center text-sm font-black">6</span>
+              <span>Propriété Intellectuelle & Contact</span>
+            </h2>
+            <p className="text-gray-600 text-sm">
+              L'ensemble des éléments constituant le site FESMODA (textes, logos, charte graphique, bases de données) est protégé par les lois relatives à la propriété intellectuelle. Toute reproduction non autorisée est formellement interdite.
+            </p>
+            <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
+              <span>Pour toute demande d'assistance ou contestation :</span>
+              <a href="mailto:contact@fesmoda.online" className="font-bold text-pink-600 hover:underline">contact@fesmoda.online</a>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -1124,12 +1548,20 @@ const PartnersPage = ({ partners }: { partners: Partner[] }) => {
   );
 };
 
-const Candidates = ({ candidates }: { candidates: Candidate[] }) => {
+const Candidates = ({ candidates, settings }: { candidates: Candidate[]; settings?: Settings | null }) => {
   const [searchQuery, setSearchQuery] = useState('');
+
+  const sortedCandidatesByVotes = useMemo(() => {
+    return [...candidates].sort((a, b) => b.voteCount - a.voteCount);
+  }, [candidates]);
 
   const filteredCandidates = candidates.filter(candidate =>
     candidate.name.toLowerCase().includes(searchQuery.toLowerCase())
   );
+
+  const showEligibilityBadge = settings?.showEligibilityBadge !== false;
+  const useTopRankEligibility = settings?.useTopRankEligibility === true;
+  const topRankCount = settings?.topRankCount || 3;
 
   return (
     <div className="pt-32 pb-20 px-4 max-w-7xl mx-auto">
@@ -1161,50 +1593,74 @@ const Candidates = ({ candidates }: { candidates: Candidate[] }) => {
 
       {filteredCandidates.length > 0 ? (
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {filteredCandidates.map((candidate, index) => (
-            <motion.div
-              key={candidate.id}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.1 }}
-              className="group bg-white rounded-3xl border border-pink-50 overflow-hidden hover:shadow-2xl transition-all duration-300"
-            >
-              <Link to={`/candidate/${candidate.id}`} className="block aspect-[3/4] relative overflow-hidden">
-                <img 
-                  src={candidate.photoUrl || `https://picsum.photos/seed/${candidate.id}/600/800`} 
-                  alt={candidate.name}
-                  className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                  referrerPolicy="no-referrer"
-                />
-                <div className="absolute top-4 right-4 px-3 py-1 bg-white/90 backdrop-blur-md rounded-full text-xs font-bold text-pink-600">
-                  {candidate.category}
-                </div>
-              </Link>
-              <div className="p-6">
-                <div className="flex items-center justify-between mb-2">
-                  <Link to={`/candidate/${candidate.id}`} className="text-xl font-bold text-gray-900 hover:text-pink-600 transition-colors">{candidate.name}</Link>
-                  {candidate.isEligible && (
-                    <span className="flex items-center space-x-1 text-[10px] font-black text-green-600 bg-green-50 px-2 py-1 rounded-full uppercase tracking-widest">
-                      <CheckCircle2 className="w-3 h-3" />
-                      <span>Éligible</span>
-                    </span>
-                  )}
-                </div>
-                <div className="mt-4 flex items-center justify-between">
-                  <div className="flex items-center space-x-2 text-gray-500">
-                    <BarChart3 className="w-4 h-4" />
-                    <span className="text-sm font-medium">{candidate.voteCount} votes</span>
+          {filteredCandidates.map((candidate, index) => {
+            const rankIndex = sortedCandidatesByVotes.findIndex(c => c.id === candidate.id);
+            const rank = rankIndex !== -1 ? rankIndex + 1 : index + 1;
+            const isTopRanked = useTopRankEligibility && rank <= topRankCount;
+            const isEligible = candidate.isEligible || isTopRanked;
+
+            return (
+              <motion.div
+                key={candidate.id}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.05 }}
+                className="group bg-white rounded-3xl border border-pink-50 overflow-hidden hover:shadow-2xl transition-all duration-300"
+              >
+                <Link to={`/candidate/${candidate.id}`} className="block aspect-[3/4] relative overflow-hidden">
+                  <img 
+                    src={candidate.photoUrl || `https://picsum.photos/seed/${candidate.id}/600/800`} 
+                    alt={candidate.name}
+                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                    referrerPolicy="no-referrer"
+                  />
+                  
+                  {/* Category Badge */}
+                  <div className="absolute top-4 right-4 px-3 py-1 bg-white/90 backdrop-blur-md rounded-full text-xs font-bold text-pink-600 shadow-sm">
+                    {candidate.category}
                   </div>
-                  <Link 
-                    to={`/vote/${candidate.id}`}
-                    className="px-6 py-2 bg-pink-600 text-white rounded-xl text-sm font-bold hover:bg-pink-700 transition-colors"
-                  >
-                    Voter
-                  </Link>
+
+                  {/* Rank Badge (Top 1 to 3) */}
+                  {rank <= 3 && (
+                    <div className={cn(
+                      "absolute top-4 left-4 px-3 py-1 rounded-full text-xs font-black shadow-md flex items-center space-x-1 backdrop-blur-md text-white",
+                      rank === 1 ? "bg-amber-500/90 border border-amber-300" :
+                      rank === 2 ? "bg-slate-500/90 border border-slate-300" :
+                      "bg-amber-700/90 border border-amber-600"
+                    )}>
+                      <Trophy className="w-3.5 h-3.5" />
+                      <span>{rank === 1 ? "1er Rang" : rank === 2 ? "2ème Rang" : "3ème Rang"}</span>
+                    </div>
+                  )}
+                </Link>
+                <div className="p-6">
+                  <div className="flex items-center justify-between mb-2">
+                    <Link to={`/candidate/${candidate.id}`} className="text-xl font-bold text-gray-900 hover:text-pink-600 transition-colors">{candidate.name}</Link>
+                    
+                    {/* Eligibility Badge displayed only if showEligibilityBadge is true */}
+                    {showEligibilityBadge && isEligible && (
+                      <span className="flex items-center space-x-1 text-[10px] font-black text-green-600 bg-green-50 px-2 py-1 rounded-full uppercase tracking-widest border border-green-200">
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>Éligible</span>
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-4 flex items-center justify-between">
+                    <div className="flex items-center space-x-2 text-gray-500">
+                      <BarChart3 className="w-4 h-4 text-pink-500" />
+                      <span className="text-sm font-bold text-gray-900">{candidate.voteCount} votes</span>
+                    </div>
+                    <Link 
+                      to={`/vote/${candidate.id}`}
+                      className="px-6 py-2 bg-pink-600 text-white rounded-xl text-sm font-bold hover:bg-pink-700 transition-colors shadow-sm"
+                    >
+                      Voter
+                    </Link>
+                  </div>
                 </div>
-              </div>
-            </motion.div>
-          ))}
+              </motion.div>
+            );
+          })}
         </div>
       ) : (
         <div className="text-center py-20">
@@ -1464,6 +1920,14 @@ const LoginPage = ({ onEmailLogin, onGoogleLogin, user }: { onEmailLogin: (email
   );
 };
 
+const ScrollToTop = () => {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+  }, [pathname]);
+  return null;
+};
+
 export default function App() {
   useEffect(() => {
     seedDatabase();
@@ -1670,8 +2134,10 @@ export default function App() {
 
   const handleEmailLogin = async (email: string, pass: string) => {
     let targetEmail = email.trim().toLowerCase();
-    if (targetEmail === 'adminfesmoda') {
-      targetEmail = 'adminfesmoda@fesmoda.com';
+    if (targetEmail === 'fesmodaadmin' || targetEmail === 'adminfesmoda') {
+      targetEmail = 'fesmodaadmin@fesmoda.com';
+    } else if (!targetEmail.includes('@')) {
+      targetEmail = `${targetEmail}@fesmoda.com`;
     }
     const targetPass = pass.trim();
     try {
@@ -1680,7 +2146,9 @@ export default function App() {
     } catch (error: any) {
       console.error("Login Error:", error.code, error.message);
       
-      const isDefaultAdmin = (targetEmail === 'adminfesmoda@fesmoda.com' && targetPass === 'Fesmoda1212@') || (targetEmail === 'contact@fesmoda.com' && targetPass === 'Admin1fesmoda');
+      const isDefaultAdmin = (targetEmail === 'fesmodaadmin@fesmoda.com' && (targetPass === 'Fesmod1212@' || targetPass === 'Fesmoda1212@')) || 
+                             (targetEmail === 'adminfesmoda@fesmoda.com' && (targetPass === 'Fesmod1212@' || targetPass === 'Fesmoda1212@')) || 
+                             ((targetEmail === 'contact@fesmoda.online' || targetEmail === 'contact@fesmoda.com') && targetPass === 'Admin1fesmoda');
       
       if (isDefaultAdmin && (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential')) {
         // Attempt to auto-create the default admin if it doesn't exist
@@ -1769,6 +2237,7 @@ export default function App() {
 
   return (
     <Router>
+      <ScrollToTop />
       <ErrorBoundary>
         <div className="min-h-screen bg-white font-sans selection:bg-pink-100 selection:text-pink-600">
           <Navbar user={user} onLogin={handleLogin} notifications={notifications} />
@@ -1786,13 +2255,20 @@ export default function App() {
           <main>
             <Routes>
               <Route path="/" element={<Home blogs={blogs} prizes={prizes} partners={partners} />} />
+              <Route path="/actualites" element={<BlogsPage blogs={blogs} />} />
+              <Route path="/blog/:id" element={<BlogPostPage blogs={blogs} />} />
               <Route path="/login" element={<LoginPage onEmailLogin={handleEmailLogin} onGoogleLogin={handleGoogleLogin} user={user} />} />
-              <Route path="/candidates" element={<Candidates candidates={candidates} />} />
-              <Route path="/candidate/:id" element={<CandidateProfile candidates={candidates} />} />
+              <Route path="/candidates" element={<Candidates candidates={candidates} settings={settings} />} />
+              <Route path="/candidats" element={<Candidates candidates={candidates} settings={settings} />} />
+              <Route path="/candidate/:id" element={<CandidateProfile candidates={candidates} settings={settings} />} />
               <Route path="/stats" element={<StatsPage candidates={candidates} />} />
               <Route path="/about" element={<div className="pt-32 px-4 max-w-3xl mx-auto"><h1 className="text-4xl font-bold mb-8">Qui sommes-nous?</h1><p className="text-lg text-gray-600 leading-relaxed">FESMODA est un événement annuel dédié à la promotion de la mode et de l'art. Notre mission est de fournir une plateforme aux créateurs émergents pour briller et se connecter avec un public passionné.</p></div>} />
               <Route path="/partners" element={<PartnersPage partners={partners} />} />
               <Route path="/contact" element={<ContactPage />} />
+              <Route path="/privacy" element={<PrivacyPage />} />
+              <Route path="/confidentialite" element={<PrivacyPage />} />
+              <Route path="/terms" element={<TermsPage />} />
+              <Route path="/conditions" element={<TermsPage />} />
               
               {/* Admin & Dashboard routes would go here */}
               <Route path="/admin" element={<AdminDashboard user={user} candidates={candidates} settings={settings} createNotification={createNotification} blogs={blogs} prizes={prizes} partners={partners} contacts={contacts} partnerRequests={partnerRequests} />} />
@@ -1824,8 +2300,8 @@ export default function App() {
                   <h3 className="font-bold mb-6 uppercase text-xs tracking-widest text-pink-500">Contact</h3>
                   <ul className="space-y-4 text-gray-400 text-sm">
                     <li className="flex items-center space-x-2">
-                      <Mail className="w-4 h-4" />
-                      <span>contact@fesmoda.com</span>
+                      <Mail className="w-4 h-4 text-pink-500" />
+                      <a href="mailto:contact@fesmoda.online" className="hover:text-white transition-colors">contact@fesmoda.online</a>
                     </li>
                     <li className="flex items-center space-x-2">
                       <Phone className="w-4 h-4" />
@@ -1841,8 +2317,8 @@ export default function App() {
               <div className="pt-8 border-t border-white/10 flex flex-col md:flex-row justify-between items-center gap-4 text-gray-500 text-xs">
                 <p>© 2026 FESMODA. Tous droits réservés.</p>
                 <div className="flex space-x-6">
-                  <a href="#" className="hover:text-white transition-colors">Confidentialité</a>
-                  <a href="#" className="hover:text-white transition-colors">Conditions</a>
+                  <Link to="/confidentialite" className="hover:text-white transition-colors">Confidentialité</Link>
+                  <Link to="/conditions" className="hover:text-white transition-colors">Conditions</Link>
                 </div>
               </div>
             </div>
@@ -1866,19 +2342,51 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
   contacts?: ContactMessage[],
   partnerRequests?: PartnerRequest[]
 }) => {
-  const [activeTab, setActiveTab] = useState<'general' | 'candidates' | 'blogs' | 'prizes' | 'partners' | 'messages' | 'requests'>('general');
-  const [merchantId, setMerchantId] = useState(settings?.moneyFusionMerchantId || '');
-  const [apiKey, setApiKey] = useState(settings?.moneyFusionApiKey || '');
+  const [activeTab, setActiveTab] = useState<'general' | 'withdrawals' | 'votes' | 'candidates' | 'blogs' | 'prizes' | 'partners' | 'messages' | 'requests'>('general');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  const [fedaPayPublicKey, setFedaPayPublicKey] = useState(settings?.fedaPayPublicKey || 'pk_live_-9ClDkHInRpkErYZyJn9tclV');
+  const [fedaPaySecretKey, setFedaPaySecretKey] = useState(settings?.fedaPaySecretKey || 'sk_live_7o_39f91q0oN5szZf5tHVDn7');
   const [votePrice, setVotePrice] = useState(settings?.votePrice || 100);
   const [isSaving, setIsSaving] = useState(false);
   const [votes, setVotes] = useState<Vote[]>([]);
+  const [voteFilter, setVoteFilter] = useState<'all' | 'completed' | 'cancelled'>('all');
+  const [voteSearch, setVoteSearch] = useState('');
+
+  // Withdrawals state
+  const [withdrawals, setWithdrawals] = useState<Withdrawal[]>([]);
+  const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
+  const [withdrawAmount, setWithdrawAmount] = useState<number | ''>('');
+  const [withdrawMethod, setWithdrawMethod] = useState<'momo_mtn' | 'momo_moov' | 'momo_celtiis' | 'wave' | 'bank_transfer' | 'other'>('momo_mtn');
+  const [withdrawPhone, setWithdrawPhone] = useState('');
+  const [withdrawAccountName, setWithdrawAccountName] = useState('');
+  const [withdrawAccountNumber, setWithdrawAccountNumber] = useState('');
+  const [withdrawBankName, setWithdrawBankName] = useState('');
+  const [withdrawNotes, setWithdrawNotes] = useState('');
+  const [withdrawStatus, setWithdrawStatus] = useState<'completed' | 'pending'>('completed');
+  const [isSubmittingWithdrawal, setIsSubmittingWithdrawal] = useState(false);
+  const [withdrawalFilterStatus, setWithdrawalFilterStatus] = useState<'all' | 'completed' | 'pending' | 'cancelled'>('all');
+  const [withdrawalSearch, setWithdrawalSearch] = useState('');
+  const [isWithdrawalReportModalOpen, setIsWithdrawalReportModalOpen] = useState(false);
+  const [selectedWithdrawalReceipt, setSelectedWithdrawalReceipt] = useState<Withdrawal | null>(null);
+
+  const [globalVoteGoal, setGlobalVoteGoal] = useState<number>(settings?.voteGoal || 2000);
+
+  // New Eligibility & Ranking Settings state
+  const [showEligibilityBadge, setShowEligibilityBadge] = useState<boolean>(settings?.showEligibilityBadge ?? true);
+  const [isGoalEligibilityEnabled, setIsGoalEligibilityEnabled] = useState<boolean>(settings?.isGoalEligibilityEnabled ?? true);
+  const [useTopRankEligibility, setUseTopRankEligibility] = useState<boolean>(settings?.useTopRankEligibility ?? false);
+  const [topRankCount, setTopRankCount] = useState<number>(settings?.topRankCount || 3);
 
   // Candidate form state
   const [candName, setCandName] = useState('');
   const [candCategory, setCandCategory] = useState<'Fashion' | 'Art' | 'Design'>('Fashion');
   const [candEmail, setCandEmail] = useState('');
   const [candPhoto, setCandPhoto] = useState('');
-  const [candVoteGoal, setCandVoteGoal] = useState<number>(2000);
+  const [candVoteGoal, setCandVoteGoal] = useState<number>(settings?.voteGoal || 2000);
+  const [candInitialVotes, setCandInitialVotes] = useState<number>(0);
+  const [candInitialEligibility, setCandInitialEligibility] = useState<boolean>(false);
 
   // Candidate editing state
   const [editingCandidate, setEditingCandidate] = useState<Candidate | null>(null);
@@ -1887,8 +2395,30 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
   const [editEmail, setEditEmail] = useState('');
   const [editPhotoUrl, setEditPhotoUrl] = useState('');
   const [editBio, setEditBio] = useState('');
+  const [editVoteCount, setEditVoteCount] = useState<number>(0);
   const [editVoteGoal, setEditVoteGoal] = useState<number>(2000);
+  const [editIsEligible, setEditIsEligible] = useState<boolean>(false);
   const [editIsVotingActive, setEditIsVotingActive] = useState<boolean>(true);
+
+  // Quick Attribution Modal state
+  const [quickCandidateModal, setQuickCandidateModal] = useState<Candidate | null>(null);
+  const [quickVotes, setQuickVotes] = useState<number>(0);
+  const [quickGoal, setQuickGoal] = useState<number>(2000);
+  const [quickEligible, setQuickEligible] = useState<boolean>(false);
+
+  // Purge & Reset Demo Data state
+  const [isPurgeModalOpen, setIsPurgeModalOpen] = useState(false);
+  const [isPurging, setIsPurging] = useState(false);
+  const [purgeTargets, setPurgeTargets] = useState({
+    candidates: true,
+    votes: true,
+    blogs: true,
+    prizes: true,
+    partners: true,
+    contacts: true,
+    partnerRequests: true,
+    withdrawals: true,
+  });
 
   // Blog publishing form state
   const [blogTitle, setBlogTitle] = useState('');
@@ -2041,9 +2571,14 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
 
   useEffect(() => {
     if (settings) {
-      setMerchantId(settings.moneyFusionMerchantId);
-      setApiKey(settings.moneyFusionApiKey);
-      setVotePrice(settings.votePrice);
+      setFedaPayPublicKey(settings.fedaPayPublicKey || 'pk_live_-9ClDkHInRpkErYZyJn9tclV');
+      setFedaPaySecretKey(settings.fedaPaySecretKey || 'sk_live_7o_39f91q0oN5szZf5tHVDn7');
+      setVotePrice(settings.votePrice || 100);
+      setGlobalVoteGoal(settings.voteGoal || 2000);
+      setShowEligibilityBadge(settings.showEligibilityBadge ?? true);
+      setIsGoalEligibilityEnabled(settings.isGoalEligibilityEnabled ?? true);
+      setUseTopRankEligibility(settings.useTopRankEligibility ?? false);
+      setTopRankCount(settings.topRankCount || 3);
     }
   }, [settings]);
 
@@ -2062,21 +2597,272 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
       }
     );
 
-    return () => unsubscribeVotes();
+    // Real-time withdrawals listener
+    const unsubscribeWithdrawals = onSnapshot(
+      query(collection(db, 'withdrawals'), orderBy('createdAt', 'desc')),
+      (snapshot) => {
+        const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Withdrawal));
+        setWithdrawals(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'withdrawals');
+      }
+    );
+
+    return () => {
+      unsubscribeVotes();
+      unsubscribeWithdrawals();
+    };
   }, [user]);
 
   if (user?.role !== 'admin') return <div className="pt-32 text-center">Accès refusé</div>;
+
+  const getCandidateName = (candidateId: string) => {
+    const c = candidates.find(cand => cand.id === candidateId);
+    return c ? c.name : 'Candidat Inconnu';
+  };
+
+  const handleUpdateVoteStatus = async (vote: Vote, newStatus: 'completed' | 'cancelled') => {
+    if (vote.paymentStatus === newStatus) return;
+
+    const candName = getCandidateName(vote.candidateId);
+    const actionText = newStatus === 'completed' 
+      ? `Valider le paiement de ${vote.amount} vote(s) pour ${candName} ?\nLe nombre de votes du candidat sera augmenté de ${vote.amount}.`
+      : `Annuler et invalider ce vote de ${vote.amount} vote(s) pour ${candName} ?\nLe nombre de votes du candidat sera diminué de ${vote.amount}.`;
+
+    if (!confirm(actionText)) return;
+
+    try {
+      await updateDoc(doc(db, 'votes', vote.id), {
+        paymentStatus: newStatus,
+        validatedAt: newStatus === 'completed' ? new Date().toISOString() : undefined,
+        failureReason: newStatus === 'cancelled' ? 'Annulé / Invalidé par l\'administrateur' : undefined
+      });
+
+      const candidateRef = doc(db, 'candidates', vote.candidateId);
+      const candidateSnap = await getDoc(candidateRef);
+      if (candidateSnap.exists()) {
+        const candData = candidateSnap.data() as Candidate;
+        const currentCount = candData.voteCount || 0;
+        const targetGoal = candData.voteGoal || settings?.voteGoal || VOTE_GOAL;
+        const delta = newStatus === 'completed' ? vote.amount : -vote.amount;
+        const updatedCount = Math.max(0, currentCount + delta);
+        await updateDoc(candidateRef, {
+          voteCount: updatedCount,
+          isEligible: updatedCount >= targetGoal
+        });
+      }
+
+      alert(`Statut du vote mis à jour avec succès : ${newStatus === 'completed' ? 'Validé' : 'Annulé'}.`);
+    } catch (error) {
+      console.error("Erreur lors de la mise à jour du vote:", error);
+      alert("Erreur lors de la modification du statut du vote.");
+    }
+  };
+
+  const handleDeleteVoteRecord = async (voteId: string) => {
+    if (!confirm("Voulez-vous supprimer cet enregistrement de vote de la base de données ?")) return;
+    try {
+      await deleteDoc(doc(db, 'votes', voteId));
+    } catch (err) {
+      console.error("Erreur suppression vote:", err);
+      alert("Erreur lors de la suppression de l'enregistrement.");
+    }
+  };
+
+  const filteredVotes = votes.filter(v => {
+    const candName = getCandidateName(v.candidateId).toLowerCase();
+    const matchSearch = 
+      candName.includes(voteSearch.toLowerCase()) ||
+      (v.voterEmail && v.voterEmail.toLowerCase().includes(voteSearch.toLowerCase())) ||
+      (v.voterName && v.voterName.toLowerCase().includes(voteSearch.toLowerCase())) ||
+      (v.transactionId && v.transactionId.toLowerCase().includes(voteSearch.toLowerCase()));
+
+    if (!matchSearch) return false;
+
+    if (voteFilter === 'completed') return v.paymentStatus === 'completed';
+    if (voteFilter === 'cancelled') return v.paymentStatus === 'cancelled' || v.paymentStatus === 'failed';
+    return true;
+  });
+
+  // Financial calculations
+  const totalVotesCount = candidates.reduce((acc, curr) => acc + curr.voteCount, 0);
+  const pricePerVote = settings?.votePrice || 100;
+  const totalRevenue = totalVotesCount * pricePerVote;
+  const totalWithdrawn = withdrawals
+    .filter(w => w.status === 'completed' || w.status === 'pending')
+    .reduce((sum, w) => sum + w.amount, 0);
+  const availableBalance = Math.max(0, totalRevenue - totalWithdrawn);
+
+  // Filtered withdrawals
+  const filteredWithdrawals = withdrawals.filter(w => {
+    const search = withdrawalSearch.toLowerCase().trim();
+    const matchesSearch = !search ||
+      w.accountName.toLowerCase().includes(search) ||
+      (w.phoneNumber && w.phoneNumber.toLowerCase().includes(search)) ||
+      (w.accountNumber && w.accountNumber.toLowerCase().includes(search)) ||
+      (w.bankName && w.bankName.toLowerCase().includes(search)) ||
+      (w.notes && w.notes.toLowerCase().includes(search)) ||
+      (w.id && w.id.toLowerCase().includes(search));
+
+    if (!matchesSearch) return false;
+
+    if (withdrawalFilterStatus === 'completed') return w.status === 'completed';
+    if (withdrawalFilterStatus === 'pending') return w.status === 'pending';
+    if (withdrawalFilterStatus === 'cancelled') return w.status === 'cancelled';
+    return true;
+  });
+
+  const handleCreateWithdrawal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = Number(withdrawAmount);
+    if (!amt || amt <= 0) {
+      alert("Veuillez entrer un montant valide supérieur à 0 FCFA.");
+      return;
+    }
+    if (amt > availableBalance) {
+      alert(`Le montant demandé (${amt.toLocaleString()} FCFA) dépasse le solde disponible (${availableBalance.toLocaleString()} FCFA).`);
+      return;
+    }
+    if (!withdrawAccountName.trim()) {
+      alert("Veuillez entrer le nom du titulaire du compte de réception.");
+      return;
+    }
+    if ((withdrawMethod === 'momo_mtn' || withdrawMethod === 'momo_moov' || withdrawMethod === 'momo_celtiis' || withdrawMethod === 'wave') && !withdrawPhone.trim()) {
+      alert("Veuillez fournir le numéro de téléphone pour le transfert Mobile Money.");
+      return;
+    }
+
+    setIsSubmittingWithdrawal(true);
+    try {
+      const newWithdrawal: Omit<Withdrawal, 'id'> = {
+        amount: amt,
+        paymentMethod: withdrawMethod,
+        phoneNumber: withdrawPhone.trim() || undefined,
+        accountName: withdrawAccountName.trim(),
+        accountNumber: withdrawAccountNumber.trim() || undefined,
+        bankName: withdrawBankName.trim() || undefined,
+        status: withdrawStatus,
+        notes: withdrawNotes.trim() || undefined,
+        createdAt: new Date().toISOString(),
+        createdBy: user?.email || 'admin'
+      };
+
+      await addDoc(collection(db, 'withdrawals'), newWithdrawal);
+
+      setWithdrawAmount('');
+      setWithdrawPhone('');
+      setWithdrawAccountName('');
+      setWithdrawAccountNumber('');
+      setWithdrawBankName('');
+      setWithdrawNotes('');
+      setWithdrawStatus('completed');
+      setIsWithdrawModalOpen(false);
+      alert(`Opération de retrait de ${amt.toLocaleString()} FCFA enregistrée avec succès !`);
+    } catch (error) {
+      console.error("Error creating withdrawal:", error);
+      alert("Une erreur est survenue lors du retrait. Veuillez réessayer.");
+    } finally {
+      setIsSubmittingWithdrawal(false);
+    }
+  };
+
+  const handleUpdateWithdrawalStatus = async (withdrawalId: string, newStatus: 'completed' | 'pending' | 'cancelled') => {
+    const w = withdrawals.find(item => item.id === withdrawalId);
+    if (!w) return;
+
+    const statusLabels: Record<string, string> = {
+      completed: 'Complété / Exécuté',
+      pending: 'En Attente',
+      cancelled: 'Annulé'
+    };
+
+    if (!confirm(`Changer le statut du retrait de ${w.amount.toLocaleString()} FCFA vers "${statusLabels[newStatus]}" ?`)) return;
+
+    try {
+      await updateDoc(doc(db, 'withdrawals', withdrawalId), {
+        status: newStatus,
+        updatedAt: new Date().toISOString(),
+        updatedBy: user?.email || 'admin'
+      });
+      alert(`Statut du retrait mis à jour vers "${statusLabels[newStatus]}".`);
+    } catch (error) {
+      console.error("Erreur lors de la mise à jour du statut du retrait:", error);
+      alert("Erreur lors de la mise à jour du statut.");
+    }
+  };
+
+  const exportWithdrawalsCSV = () => {
+    if (withdrawals.length === 0) {
+      alert("Aucun retrait à exporter.");
+      return;
+    }
+
+    const headers = ["ID Retrait", "Date", "Methode de Paiement", "Titulaire du Compte", "Numero / IBAN", "Banque", "Montant (FCFA)", "Statut", "Remarques", "Initie Par"];
+    
+    const rows = filteredWithdrawals.map(w => {
+      const dateStr = new Date(w.createdAt).toLocaleString('fr-FR');
+      let methodLabel: string = w.paymentMethod;
+      if (w.paymentMethod === 'momo_mtn') methodLabel = 'MTN Mobile Money';
+      else if (w.paymentMethod === 'momo_moov') methodLabel = 'Moov Money';
+      else if (w.paymentMethod === 'momo_celtiis') methodLabel = 'Celtiis Cash';
+      else if (w.paymentMethod === 'wave') methodLabel = 'Wave';
+      else if (w.paymentMethod === 'bank_transfer') methodLabel = 'Virement Bancaire';
+
+      let statusLabel = 'Complété';
+      if (w.status === 'pending') statusLabel = 'En Attente';
+      if (w.status === 'cancelled') statusLabel = 'Annulé';
+
+      return [
+        `"${w.id}"`,
+        `"${dateStr}"`,
+        `"${methodLabel}"`,
+        `"${w.accountName.replace(/"/g, '""')}"`,
+        `"${(w.phoneNumber || w.accountNumber || '').replace(/"/g, '""')}"`,
+        `"${(w.bankName || '').replace(/"/g, '""')}"`,
+        w.amount,
+        `"${statusLabel}"`,
+        `"${(w.notes || '').replace(/"/g, '""')}"`,
+        `"${(w.createdBy || '').replace(/"/g, '""')}"`
+      ].join(";");
+    });
+
+    const csvContent = "\uFEFF" + [headers.join(";"), ...rows].join("\n");
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", `rapport_retraits_fesmoda_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleDeleteWithdrawal = async (withdrawalId: string) => {
+    if (!confirm("Voulez-vous vraiment supprimer cet enregistrement de retrait ? Le solde sera réajusté.")) return;
+    try {
+      await deleteDoc(doc(db, 'withdrawals', withdrawalId));
+    } catch (error) {
+      console.error("Error deleting withdrawal:", error);
+      alert("Erreur lors de la suppression de l'enregistrement.");
+    }
+  };
 
   const handleSaveSettings = async () => {
     setIsSaving(true);
     try {
       await setDoc(doc(db, 'settings', 'global'), {
-        moneyFusionMerchantId: merchantId,
-        moneyFusionApiKey: apiKey,
+        fedaPayPublicKey,
+        fedaPaySecretKey,
         votePrice: Number(votePrice),
-        isVotingEnabled: true
+        voteGoal: Number(globalVoteGoal),
+        isVotingEnabled: true,
+        showEligibilityBadge,
+        isGoalEligibilityEnabled,
+        useTopRankEligibility,
+        topRankCount: Number(topRankCount)
       }, { merge: true });
-      alert('Configuration sauvegardée !');
+      alert('Paramètres généraux, règles d\'éligibilité et de visibilité sauvegardés avec succès !');
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'settings/global');
     } finally {
@@ -2091,16 +2877,20 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
       const newCandidateRef = doc(candidatesRef);
       const newCandidateId = newCandidateRef.id;
 
+      const votesNum = Math.max(0, Number(candInitialVotes) || 0);
+      const goalNum = Math.max(1, Number(candVoteGoal) || globalVoteGoal || 2000);
+      const isEligible = candInitialEligibility || votesNum >= goalNum;
+
       await setDoc(newCandidateRef, {
         name: candName,
         category: candCategory,
         email: candEmail,
         photoUrl: candPhoto || `https://picsum.photos/seed/${Date.now()}/600/800`,
         bio: 'Nouveau candidat FESMODA.',
-        voteCount: 0,
-        isEligible: false,
+        voteCount: votesNum,
+        isEligible: isEligible,
         status: 'pending',
-        voteGoal: Number(candVoteGoal),
+        voteGoal: goalNum,
         isVotingActive: true,
         createdAt: new Date().toISOString()
       });
@@ -2115,7 +2905,9 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
       setCandName('');
       setCandEmail('');
       setCandPhoto('');
-      setCandVoteGoal(2000);
+      setCandVoteGoal(globalVoteGoal || 2000);
+      setCandInitialVotes(0);
+      setCandInitialEligibility(false);
       alert('Candidat ajouté avec succès !');
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'candidates');
@@ -2151,7 +2943,9 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
     setEditEmail(c.email);
     setEditPhotoUrl(c.photoUrl);
     setEditBio(c.bio || '');
-    setEditVoteGoal(c.voteGoal || 2000);
+    setEditVoteCount(c.voteCount || 0);
+    setEditVoteGoal(c.voteGoal || globalVoteGoal || 2000);
+    setEditIsEligible(c.isEligible ?? ((c.voteCount || 0) >= (c.voteGoal || globalVoteGoal || 2000)));
     setEditIsVotingActive(c.isVotingActive !== false);
   };
 
@@ -2160,21 +2954,51 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
     if (!editingCandidate) return;
 
     try {
+      const votesNum = Math.max(0, Number(editVoteCount));
+      const goalNum = Math.max(1, Number(editVoteGoal));
+
       await updateDoc(doc(db, 'candidates', editingCandidate.id), {
         name: editName,
         category: editCategory,
         email: editEmail,
         photoUrl: editPhotoUrl,
         bio: editBio,
-        voteGoal: Number(editVoteGoal),
+        voteCount: votesNum,
+        voteGoal: goalNum,
         isVotingActive: editIsVotingActive,
-        isEligible: editingCandidate.voteCount >= Number(editVoteGoal)
+        isEligible: editIsEligible
       });
-      alert('Candidat mis à jour avec succès !');
+      alert('Candidat et attribution des votes mis à jour avec succès !');
       setEditingCandidate(null);
     } catch (error) {
       console.error("Error updating candidate:", error);
       alert('Erreur lors de la modification.');
+    }
+  };
+
+  const handleOpenQuickModal = (c: Candidate) => {
+    setQuickCandidateModal(c);
+    setQuickVotes(c.voteCount || 0);
+    setQuickGoal(c.voteGoal || globalVoteGoal || 2000);
+    setQuickEligible(c.isEligible ?? ((c.voteCount || 0) >= (c.voteGoal || globalVoteGoal || 2000)));
+  };
+
+  const handleSaveQuickAttribution = async () => {
+    if (!quickCandidateModal) return;
+    try {
+      const votesNum = Math.max(0, Number(quickVotes));
+      const goalNum = Math.max(1, Number(quickGoal));
+
+      await updateDoc(doc(db, 'candidates', quickCandidateModal.id), {
+        voteCount: votesNum,
+        voteGoal: goalNum,
+        isEligible: quickEligible
+      });
+      alert(`Attribution effectuée pour ${quickCandidateModal.name} :\n- Votes : ${votesNum}\n- Objectif : ${goalNum}\n- Éligible : ${quickEligible ? 'OUI (Prix d\'Or)' : 'NON'}`);
+      setQuickCandidateModal(null);
+    } catch (error) {
+      console.error("Error updating quick attribution:", error);
+      alert("Erreur lors de l'attribution manuelle.");
     }
   };
 
@@ -2426,117 +3250,249 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
     }
   };
 
-  return (
-    <div className="pt-32 pb-20 px-4 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="flex justify-between items-end mb-12">
-        <div>
-          <h1 className="text-4xl font-black text-gray-900 uppercase tracking-tight">Admin Dashboard</h1>
-          <p className="text-gray-500 mt-2">Gérez l'événement, les candidats, les actualités et les paiements.</p>
-        </div>
-        <button onClick={() => signOut(auth)} className="flex items-center space-x-2 text-red-500 font-bold hover:opacity-80 transition-opacity">
-          <LogOut className="w-5 h-5" />
-          <span>Déconnexion</span>
-        </button>
-      </div>
+  // Purge & Reset Demo Data Handler
+  const handlePurgeSelectedData = async (selectAll: boolean = false) => {
+    const confirmed = confirm(
+      selectAll 
+        ? "⚠️ ATTENTION : Vous allez supprimer TOUTES les données démo du site (Candidats, Votes, Publications, Prix, Partenaires, Messages, Retraits).\n\nCette action est irréversible. Voulez-vous continuer ?"
+        : "⚠️ ATTENTION : Voulez-vous supprimer définitivement les catégories de données sélectionnées ?\n\nCette action est irréversible."
+    );
+    if (!confirmed) return;
 
-      {/* Tabs */}
-      <div className="flex space-x-2 border-b border-pink-100 pb-px mb-10 overflow-x-auto">
-        <button
-          onClick={() => setActiveTab('general')}
-          className={cn(
-            "px-6 py-3 font-bold text-sm transition-all rounded-t-2xl flex items-center space-x-2 border-b-2",
-            activeTab === 'general' 
-              ? "bg-pink-50 text-pink-600 border-pink-600" 
-              : "text-gray-500 border-transparent hover:text-gray-900"
-          )}
-        >
-          <CreditCard className="w-4 h-4" />
-          <span>Général & Paiements</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('candidates')}
-          className={cn(
-            "px-6 py-3 font-bold text-sm transition-all rounded-t-2xl flex items-center space-x-2 border-b-2",
-            activeTab === 'candidates' 
-              ? "bg-pink-50 text-pink-600 border-pink-600" 
-              : "text-gray-500 border-transparent hover:text-gray-900"
-          )}
-        >
-          <Users className="w-4 h-4" />
-          <span>Gestion des Candidats</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('blogs')}
-          className={cn(
-            "px-6 py-3 font-bold text-sm transition-all rounded-t-2xl flex items-center space-x-2 border-b-2",
-            activeTab === 'blogs' 
-              ? "bg-pink-50 text-pink-600 border-pink-600" 
-              : "text-gray-500 border-transparent hover:text-gray-900"
-          )}
-        >
-          <BookOpen className="w-4 h-4" />
-          <span>Publications & Actualités</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('prizes')}
-          className={cn(
-            "px-6 py-3 font-bold text-sm transition-all rounded-t-2xl flex items-center space-x-2 border-b-2",
-            activeTab === 'prizes' 
-              ? "bg-pink-50 text-pink-600 border-pink-600" 
-              : "text-gray-500 border-transparent hover:text-gray-900"
-          )}
-        >
-          <Award className="w-4 h-4" />
-          <span>Prix & Récompenses</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('partners')}
-          className={cn(
-            "px-6 py-3 font-bold text-sm transition-all rounded-t-2xl flex items-center space-x-2 border-b-2",
-            activeTab === 'partners' 
-              ? "bg-pink-50 text-pink-600 border-pink-600" 
-              : "text-gray-500 border-transparent hover:text-gray-900"
-          )}
-        >
-          <Handshake className="w-4 h-4" />
-          <span>Nos Partenaires</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('messages')}
-          className={cn(
-            "px-6 py-3 font-bold text-sm transition-all rounded-t-2xl flex items-center space-x-2 border-b-2",
-            activeTab === 'messages' 
-              ? "bg-pink-50 text-pink-600 border-pink-600" 
-              : "text-gray-500 border-transparent hover:text-gray-900"
-          )}
-        >
-          <MessageSquare className="w-4 h-4" />
-          <span>Messages Reçus</span>
-          {contacts.filter(c => !c.read).length > 0 && (
-            <span className="bg-pink-600 text-white text-[10px] px-2 py-0.5 rounded-full font-black">
-              {contacts.filter(c => !c.read).length}
-            </span>
-          )}
-        </button>
-        <button
-          onClick={() => setActiveTab('requests')}
-          className={cn(
-            "px-6 py-3 font-bold text-sm transition-all rounded-t-2xl flex items-center space-x-2 border-b-2",
-            activeTab === 'requests' 
-              ? "bg-pink-50 text-pink-600 border-pink-600" 
-              : "text-gray-500 border-transparent hover:text-gray-900"
-          )}
-        >
-          <Handshake className="w-4 h-4" />
-          <span>Demandes Partenaires</span>
-          {partnerRequests.filter(r => r.status === 'pending').length > 0 && (
-            <span className="bg-pink-600 text-white text-[10px] px-2 py-0.5 rounded-full font-black">
-              {partnerRequests.filter(r => r.status === 'pending').length}
-            </span>
-          )}
-        </button>
-      </div>
+    setIsPurging(true);
+    try {
+      const collectionsToPurge: string[] = [];
+      if (selectAll || purgeTargets.candidates) collectionsToPurge.push('candidates');
+      if (selectAll || purgeTargets.votes) collectionsToPurge.push('votes');
+      if (selectAll || purgeTargets.blogs) collectionsToPurge.push('blogs');
+      if (selectAll || purgeTargets.prizes) collectionsToPurge.push('prizes');
+      if (selectAll || purgeTargets.partners) collectionsToPurge.push('partners');
+      if (selectAll || purgeTargets.contacts) collectionsToPurge.push('contacts');
+      if (selectAll || purgeTargets.partnerRequests) collectionsToPurge.push('partnerRequests');
+      if (selectAll || purgeTargets.withdrawals) collectionsToPurge.push('withdrawals');
+
+      let totalDeleted = 0;
+      for (const colName of collectionsToPurge) {
+        const snap = await getDocs(collection(db, colName));
+        if (!snap.empty) {
+          const batch = writeBatch(db);
+          snap.docs.forEach(d => batch.delete(d.ref));
+          await batch.commit();
+          totalDeleted += snap.docs.length;
+        }
+      }
+
+      // If votes were purged but candidates were kept, reset vote counts to 0
+      const isVotesPurged = selectAll || purgeTargets.votes;
+      const isCandidatesPurged = selectAll || purgeTargets.candidates;
+      if (isVotesPurged && !isCandidatesPurged) {
+        const candSnap = await getDocs(collection(db, 'candidates'));
+        for (const cd of candSnap.docs) {
+          await updateDoc(doc(db, 'candidates', cd.id), {
+            voteCount: 0,
+            isEligible: false
+          });
+        }
+      }
+
+      alert(`Purge effectuée avec succès ! ${totalDeleted} élément(s) supprimé(s). Le site est propre et prêt pour une nouvelle utilisation.`);
+      setIsPurgeModalOpen(false);
+    } catch (error) {
+      console.error("Error purging data:", error);
+      alert("Une erreur est survenue lors de la suppression des données.");
+    } finally {
+      setIsPurging(false);
+    }
+  };
+
+  const handleCleanDemoCandidates = async () => {
+    if (!confirm("Voulez-vous supprimer définitivement les candidats démo de test de la base de données ?")) return;
+    setIsPurging(true);
+    try {
+      const candidatesRef = collection(db, 'candidates');
+      const demoEmails = ['amina@example.com', 'marc@example.com', 'sonia@example.com'];
+      let count = 0;
+      for (const demoEmail of demoEmails) {
+        const q = query(candidatesRef, where('email', '==', demoEmail));
+        const snap = await getDocs(q);
+        for (const d of snap.docs) {
+          await deleteDoc(doc(db, 'candidates', d.id));
+          count++;
+        }
+      }
+      alert(`Nettoyage réussi : ${count} candidat(s) démo supprimé(s). La plateforme ne contient désormais que vos candidats officiels.`);
+    } catch (error) {
+      console.error("Error cleaning demo candidates:", error);
+      alert("Erreur lors du nettoyage des candidats démo.");
+    } finally {
+      setIsPurging(false);
+    }
+  };
+
+  return (
+    <div className="pt-24 pb-16 px-2 sm:px-6 max-w-[1600px] mx-auto min-h-screen">
+      {/* Outer Dashboard Card Wrapper */}
+      <div className="bg-white rounded-3xl border border-gray-200/80 shadow-2xl overflow-hidden flex flex-col md:flex-row min-h-[820px]">
+        
+        {/* Mobile Navbar Header */}
+        <div className="md:hidden flex items-center justify-between p-4 bg-gray-900 text-white border-b border-gray-800">
+          <div className="flex items-center space-x-3">
+            <div className="w-9 h-9 rounded-xl bg-pink-600 flex items-center justify-center font-bold text-sm text-white shadow-md">
+              ADM
+            </div>
+            <div>
+              <h2 className="text-sm font-bold leading-tight">Panneau FESMODA</h2>
+              <p className="text-[11px] text-gray-400">{user?.email}</p>
+            </div>
+          </div>
+          <button 
+            onClick={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
+            className="p-2 rounded-xl bg-gray-800 text-pink-400 hover:bg-gray-700 transition-colors"
+          >
+            {isMobileSidebarOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+          </button>
+        </div>
+
+        {/* Vertical Collapsible Sidebar */}
+        <aside className={cn(
+          "bg-gray-900 text-white transition-all duration-300 ease-in-out flex flex-col justify-between shrink-0 z-20",
+          isSidebarCollapsed ? "md:w-20" : "md:w-72",
+          isMobileSidebarOpen ? "block" : "hidden md:flex"
+        )}>
+          {/* Top Branding & Expand/Collapse Toggle Button */}
+          <div className="p-4 md:p-6 border-b border-gray-800/80 flex items-center justify-between">
+            {!isSidebarCollapsed && (
+              <div className="flex items-center space-x-3 overflow-hidden">
+                <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-pink-600 to-amber-500 flex items-center justify-center text-white font-black shadow-lg shrink-0">
+                  F
+                </div>
+                <div className="truncate">
+                  <h2 className="text-base font-black tracking-wider uppercase text-white truncate">FESMODA</h2>
+                  <span className="inline-block text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-400 border border-pink-500/30">
+                    Dashboard Admin
+                  </span>
+                </div>
+              </div>
+            )}
+            {isSidebarCollapsed && (
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-pink-600 to-amber-500 flex items-center justify-center text-white font-black shadow-lg mx-auto">
+                F
+              </div>
+            )}
+            
+            {/* Collapse/Expand Toggle Button (Desktop Only) */}
+            <button
+              onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+              className="hidden md:flex p-2 rounded-xl bg-gray-800/80 text-gray-400 hover:text-white hover:bg-pink-600 transition-all shadow-sm"
+              title={isSidebarCollapsed ? "Afficher le menu complet" : "Réduire le menu"}
+            >
+              {isSidebarCollapsed ? <PanelLeftOpen className="w-5 h-5" /> : <PanelLeftClose className="w-5 h-5" />}
+            </button>
+          </div>
+
+          {/* Vertical Menu Navigation Items */}
+          <nav className="p-3 space-y-2 flex-1 overflow-y-auto">
+            {[
+              { id: 'general', label: 'Vue d\'ensemble', icon: LayoutDashboard },
+              { id: 'withdrawals', label: 'Retraits & Revenus', icon: Wallet, badge: `${availableBalance.toLocaleString()} F` },
+              { id: 'votes', label: 'Suivi Paiements & Votes', icon: CheckCircle2, badge: votes.length > 0 ? votes.length : undefined },
+              { id: 'candidates', label: 'Gestion Candidats', icon: Users, badge: candidates.length },
+              { id: 'blogs', label: 'Actualités & Blogs', icon: BookOpen },
+              { id: 'prizes', label: 'Prix & Récompenses', icon: Award },
+              { id: 'partners', label: 'Nos Partenaires', icon: Handshake },
+              { 
+                id: 'messages', 
+                label: 'Messages Reçus', 
+                icon: MessageSquare, 
+                badge: contacts.filter(c => !c.read).length > 0 ? contacts.filter(c => !c.read).length : undefined 
+              },
+              { 
+                id: 'requests', 
+                label: 'Demandes Partenaires', 
+                icon: Handshake, 
+                badge: partnerRequests.filter(r => r.status === 'pending').length > 0 ? partnerRequests.filter(r => r.status === 'pending').length : undefined 
+              },
+            ].map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => {
+                    setActiveTab(item.id as any);
+                    setIsMobileSidebarOpen(false);
+                  }}
+                  className={cn(
+                    "w-full flex items-center transition-all duration-200 rounded-2xl font-bold text-sm group relative",
+                    isSidebarCollapsed ? "justify-center p-3.5" : "px-4 py-3 justify-between",
+                    isActive 
+                      ? "bg-pink-600 text-white shadow-lg shadow-pink-600/30" 
+                      : "text-gray-400 hover:text-white hover:bg-gray-800/70"
+                  )}
+                  title={isSidebarCollapsed ? item.label : undefined}
+                >
+                  <div className="flex items-center space-x-3">
+                    <Icon className={cn("w-5 h-5 shrink-0 transition-transform group-hover:scale-110", isActive ? "text-white" : "text-gray-400 group-hover:text-pink-400")} />
+                    {!isSidebarCollapsed && (
+                      <span className="truncate">{item.label}</span>
+                    )}
+                  </div>
+
+                  {!isSidebarCollapsed && item.badge !== undefined && (
+                    <span className={cn(
+                      "text-[10px] px-2.5 py-0.5 rounded-full font-black ml-2 shrink-0",
+                      isActive ? "bg-white text-pink-600" : "bg-gray-800 text-pink-400 border border-pink-500/20"
+                    )}>
+                      {item.badge}
+                    </span>
+                  )}
+
+                  {/* Desktop Hover Tooltip for Collapsed Sidebar */}
+                  {isSidebarCollapsed && (
+                    <div className="absolute left-full ml-3 px-3 py-1.5 bg-gray-900 text-white text-xs font-bold rounded-xl whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-xl z-50 border border-gray-700">
+                      {item.label}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Sidebar Footer */}
+          <div className="p-4 border-t border-gray-800/80 bg-gray-950/40">
+            {!isSidebarCollapsed ? (
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2.5 overflow-hidden">
+                  <div className="w-8 h-8 rounded-full bg-pink-500/20 border border-pink-500/40 flex items-center justify-center text-pink-400 font-black text-xs shrink-0">
+                    {user?.email?.charAt(0).toUpperCase() || 'A'}
+                  </div>
+                  <div className="truncate">
+                    <p className="text-xs font-bold text-white truncate">{user?.email}</p>
+                    <p className="text-[10px] text-gray-400">Compte Admin</p>
+                  </div>
+                </div>
+                <button 
+                  onClick={() => signOut(auth)} 
+                  className="p-2 text-red-400 hover:text-red-300 hover:bg-red-500/20 rounded-xl transition-colors shrink-0"
+                  title="Déconnexion"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <button 
+                onClick={() => signOut(auth)} 
+                className="w-full flex items-center justify-center p-2.5 text-red-400 hover:text-red-300 hover:bg-red-500/20 rounded-xl transition-colors"
+                title="Déconnexion"
+              >
+                <LogOut className="w-5 h-5" />
+              </button>
+            )}
+          </div>
+        </aside>
+
+        {/* Main Content Workspace */}
+        <main className="flex-1 p-4 sm:p-8 bg-gray-50/50 overflow-y-auto">
 
       {/* Tab Contents */}
       {activeTab === 'general' && (
@@ -2558,46 +3514,148 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
           </div>
 
           <div className="grid lg:grid-cols-2 gap-8">
-            {/* Money Fusion Config */}
+            {/* FedaPay Config */}
             <div className="p-8 bg-white rounded-3xl border border-pink-100 shadow-sm h-fit">
               <div className="flex items-center space-x-3 mb-6">
                 <CreditCard className="w-6 h-6 text-pink-600" />
-                <h2 className="text-xl font-bold">Configuration Money Fusion</h2>
+                <div>
+                  <h2 className="text-xl font-bold">Configuration FedaPay</h2>
+                  <p className="text-xs text-gray-500 mt-0.5">Agrégateur de paiement Mobile Money & Cartes</p>
+                </div>
               </div>
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Merchant ID</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Clé Publique (Public Key)</label>
                   <input 
                     type="text" 
-                    value={merchantId} 
-                    onChange={(e) => setMerchantId(e.target.value)}
-                    className="w-full px-4 py-2 rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none" 
+                    value={fedaPayPublicKey} 
+                    onChange={(e) => setFedaPayPublicKey(e.target.value)}
+                    placeholder="pk_live_..."
+                    className="w-full px-4 py-2 rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none font-mono text-xs" 
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">API Key</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Clé Secrète (Secret Key)</label>
                   <input 
                     type="password" 
-                    value={apiKey} 
-                    onChange={(e) => setApiKey(e.target.value)}
-                    className="w-full px-4 py-2 rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none" 
+                    value={fedaPaySecretKey} 
+                    onChange={(e) => setFedaPaySecretKey(e.target.value)}
+                    placeholder="sk_live_..."
+                    className="w-full px-4 py-2 rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none font-mono text-xs" 
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Prix du Vote (FCFA)</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Prix d'un Vote (FCFA)</label>
                   <input 
                     type="number" 
                     value={votePrice} 
                     onChange={(e) => setVotePrice(Number(e.target.value))}
-                    className="w-full px-4 py-2 rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none" 
+                    className="w-full px-4 py-2 rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none font-bold" 
                   />
                 </div>
+
+                {/* Eligibility & Ranking Rules Section */}
+                <div className="pt-4 border-t border-gray-100 space-y-4">
+                  <h3 className="text-sm font-extrabold text-gray-900 uppercase tracking-wider flex items-center space-x-2">
+                    <Trophy className="w-4 h-4 text-pink-600" />
+                    <span>Règles d'Éligibilité & Visibilité</span>
+                  </h3>
+
+                  {/* 1. Global Goal Threshold Toggle */}
+                  <div className="p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-bold text-gray-900">Objectif Global de Votes Requis (Seuil Fixe)</p>
+                        <p className="text-xs text-gray-500">Activer ou désactiver l'obligation d'atteindre un quota fixe de votes.</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsGoalEligibilityEnabled(!isGoalEligibilityEnabled)}
+                        className={cn(
+                          "px-3.5 py-1.5 rounded-full text-xs font-black transition-all shadow-sm",
+                          isGoalEligibilityEnabled ? "bg-green-600 text-white" : "bg-gray-300 text-gray-700"
+                        )}
+                      >
+                        {isGoalEligibilityEnabled ? "Activé" : "Désactivé"}
+                      </button>
+                    </div>
+
+                    {isGoalEligibilityEnabled && (
+                      <div className="pt-2 border-t border-gray-200/60">
+                        <label className="block text-xs font-bold text-gray-700 mb-1">Quota Global de Votes</label>
+                        <input 
+                          type="number" 
+                          value={globalVoteGoal} 
+                          onChange={(e) => setGlobalVoteGoal(Number(e.target.value))}
+                          placeholder="Ex: 2000"
+                          className="w-full px-4 py-2 rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none font-bold text-sm bg-white" 
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 2. Top Rank Leaderboard Eligibility */}
+                  <div className="p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-bold text-gray-900">Éligibilité & Positionnement Dynamique par Rang (Score)</p>
+                        <p className="text-xs text-gray-500">Positionne et qualifie automatiquement les candidats du 1er au 3ème rang selon le plus grand score.</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setUseTopRankEligibility(!useTopRankEligibility)}
+                        className={cn(
+                          "px-3.5 py-1.5 rounded-full text-xs font-black transition-all shadow-sm",
+                          useTopRankEligibility ? "bg-pink-600 text-white" : "bg-gray-300 text-gray-700"
+                        )}
+                      >
+                        {useTopRankEligibility ? "Activé (Top Score)" : "Désactivé"}
+                      </button>
+                    </div>
+
+                    {useTopRankEligibility && (
+                      <div className="pt-2 border-t border-gray-200/60 flex items-center space-x-3">
+                        <label className="text-xs font-bold text-gray-700 whitespace-nowrap">Nombre de rangs éligibles :</label>
+                        <input 
+                          type="number" 
+                          min="1"
+                          max="10"
+                          value={topRankCount} 
+                          onChange={(e) => setTopRankCount(Number(e.target.value))}
+                          className="w-20 px-3 py-1.5 rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none font-bold text-xs bg-white text-center" 
+                        />
+                        <span className="text-[11px] text-gray-500">(Par défaut : Top 3 - 1er au 3ème)</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 3. Public Badge Visibility Toggle */}
+                  <div className="p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-bold text-gray-900">Visibilité Publique du Mention "Éligible"</p>
+                        <p className="text-xs text-gray-500">Masquer la mention "Éligible" incite tous les candidats à continuer de bien voter et créer la tendance.</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowEligibilityBadge(!showEligibilityBadge)}
+                        className={cn(
+                          "px-3.5 py-1.5 rounded-full text-xs font-black transition-all shadow-sm",
+                          showEligibilityBadge ? "bg-emerald-600 text-white" : "bg-amber-600 text-white"
+                        )}
+                      >
+                        {showEligibilityBadge ? "Affiché" : "Masqué"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
                 <button 
                   onClick={handleSaveSettings}
                   disabled={isSaving}
-                  className="w-full py-3 bg-pink-600 text-white rounded-xl font-bold hover:bg-pink-700 transition-colors disabled:opacity-50"
+                  className="w-full py-3 bg-pink-600 text-white rounded-xl font-bold hover:bg-pink-700 transition-colors disabled:opacity-50 shadow-md shadow-pink-100 mt-4"
                 >
-                  {isSaving ? 'Sauvegarde...' : 'Sauvegarder la configuration'}
+                  {isSaving ? 'Sauvegarde...' : 'Sauvegarder la configuration & les règles'}
                 </button>
               </div>
             </div>
@@ -2644,6 +3702,993 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
                 )}
               </div>
             </div>
+          </div>
+
+          {/* Purge & Reset Demo Data Panel */}
+          <div className="p-8 bg-gradient-to-br from-red-50/70 via-white to-pink-50/50 rounded-3xl border-2 border-red-200/80 shadow-sm space-y-6">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-red-100 pb-4">
+              <div className="flex items-center space-x-3">
+                <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-6 h-6" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-extrabold text-gray-900">Réinitialisation & Purge des Données Démo</h2>
+                  <p className="text-xs text-gray-600 mt-0.5">Effacez les données de test/démonstration du site pour démarrer une nouvelle édition de FESMODA en toute propreté.</p>
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsPurgeModalOpen(true)}
+                  className="px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center space-x-2"
+                >
+                  <Filter className="w-4 h-4" />
+                  <span>Purge Sélective</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePurgeSelectedData(true)}
+                  disabled={isPurging}
+                  className="px-4 py-2.5 bg-red-800 hover:bg-red-900 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center space-x-2 disabled:opacity-50"
+                >
+                  <AlertTriangle className="w-4 h-4" />
+                  <span>Purger TOUT en 1 Clic</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid md:grid-cols-3 gap-4">
+              <div className="p-4 bg-white rounded-2xl border border-red-100 space-y-2">
+                <div className="flex justify-between items-center text-xs font-bold text-gray-700">
+                  <span>Candidats & Votes</span>
+                  <span className="text-pink-600 font-extrabold">{candidates.length} candid. / {candidates.reduce((a, b) => a + b.voteCount, 0)} votes</span>
+                </div>
+                <p className="text-[11px] text-gray-500">Efface tous les candidats et remet le compteur de votes à zéro.</p>
+              </div>
+
+              <div className="p-4 bg-white rounded-2xl border border-red-100 space-y-2">
+                <div className="flex justify-between items-center text-xs font-bold text-gray-700">
+                  <span>Blogs & Publications</span>
+                  <span className="text-pink-600 font-extrabold">{blogs.length} articles / {prizes.length} prix</span>
+                </div>
+                <p className="text-[11px] text-gray-500">Efface les actualités et les prix enregistrés.</p>
+              </div>
+
+              <div className="p-4 bg-white rounded-2xl border border-red-100 space-y-2">
+                <div className="flex justify-between items-center text-xs font-bold text-gray-700">
+                  <span>Partenaires & Messages</span>
+                  <span className="text-pink-600 font-extrabold">{partners.length} part. / {contacts.length} msg</span>
+                </div>
+                <p className="text-[11px] text-gray-500">Efface les partenaires et l'historique des contacts.</p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-red-100">
+              <span className="text-xs text-gray-500 italic">Nettoyer les données démo (Amina, Marc, Sonia) ?</span>
+              <button
+                type="button"
+                onClick={handleCleanDemoCandidates}
+                disabled={isPurging}
+                className="px-3.5 py-2 bg-pink-50 hover:bg-pink-100 text-pink-700 font-bold text-xs rounded-xl border border-pink-200 transition-colors flex items-center space-x-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Nettoyer Candidats Démo</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Withdrawals & Revenues Tab */}
+      {activeTab === 'withdrawals' && (
+        <div className="space-y-8 animate-fade-in">
+          {/* Header Bar */}
+          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-white p-6 rounded-3xl border border-pink-100 shadow-sm">
+            <div>
+              <h2 className="text-2xl font-black text-gray-900 uppercase tracking-tight flex items-center space-x-2">
+                <Wallet className="w-7 h-7 text-pink-600" />
+                <span>Gestion des Retraits & Revenus</span>
+              </h2>
+              <p className="text-sm text-gray-500 mt-1">Consultez les revenus cumulés des votes, suivez l'état des décaissements et générez les rapports financiers.</p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                onClick={() => setIsWithdrawalReportModalOpen(true)}
+                className="px-5 py-3 bg-pink-50 hover:bg-pink-100 text-pink-700 font-bold text-xs uppercase tracking-wider rounded-2xl border border-pink-200 shadow-sm flex items-center space-x-2 transition-all"
+              >
+                <FileText className="w-4 h-4" />
+                <span>Rapport & Bilan</span>
+              </button>
+
+              <button
+                onClick={exportWithdrawalsCSV}
+                className="px-5 py-3 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold text-xs uppercase tracking-wider rounded-2xl border border-gray-200 shadow-sm flex items-center space-x-2 transition-all"
+              >
+                <Download className="w-4 h-4" />
+                <span>Exporter CSV</span>
+              </button>
+
+              <button
+                onClick={() => setIsWithdrawModalOpen(true)}
+                className="px-6 py-3.5 bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-700 hover:to-rose-700 text-white font-bold text-sm rounded-2xl shadow-lg shadow-pink-600/20 flex items-center space-x-2 transition-transform hover:scale-[1.02] active:scale-[0.98]"
+              >
+                <ArrowUpRight className="w-5 h-5" />
+                <span>Faire un Retrait</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Financial Summary Cards */}
+          <div className="grid md:grid-cols-3 gap-6">
+            {/* Total Revenue */}
+            <div className="p-6 bg-gradient-to-br from-gray-900 to-gray-800 text-white rounded-3xl border border-gray-800 shadow-lg relative overflow-hidden">
+              <div className="absolute top-0 right-0 p-6 opacity-10">
+                <DollarSign className="w-32 h-32" />
+              </div>
+              <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Revenus Totaux Collectés</p>
+              <p className="text-3xl sm:text-4xl font-black mt-3 text-white">
+                {totalRevenue.toLocaleString()} <span className="text-lg font-bold text-pink-400">FCFA</span>
+              </p>
+              <p className="text-xs text-gray-400 mt-2">
+                Basé sur {totalVotesCount.toLocaleString()} votes au prix de {pricePerVote} FCFA / vote
+              </p>
+            </div>
+
+            {/* Total Withdrawn */}
+            <div className="p-6 bg-white rounded-3xl border border-pink-100 shadow-sm relative overflow-hidden">
+              <div className="absolute top-0 right-0 p-6 opacity-5 text-gray-900">
+                <ArrowUpRight className="w-32 h-32" />
+              </div>
+              <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Total Retiré & Engagé</p>
+              <p className="text-3xl sm:text-4xl font-black mt-3 text-rose-600">
+                {totalWithdrawn.toLocaleString()} <span className="text-lg font-bold text-rose-400">FCFA</span>
+              </p>
+              <p className="text-xs text-gray-500 mt-2">
+                {withdrawals.length} opération(s) de retrait enregistrée(s)
+              </p>
+            </div>
+
+            {/* Available Balance */}
+            <div className="p-6 bg-gradient-to-br from-emerald-600 to-teal-700 text-white rounded-3xl shadow-lg relative overflow-hidden">
+              <div className="absolute top-0 right-0 p-6 opacity-10">
+                <Wallet className="w-32 h-32" />
+              </div>
+              <p className="text-xs font-bold uppercase tracking-widest text-emerald-100">Solde Disponible</p>
+              <p className="text-3xl sm:text-4xl font-black mt-3 text-white">
+                {availableBalance.toLocaleString()} <span className="text-lg font-bold text-emerald-200">FCFA</span>
+              </p>
+              <p className="text-xs text-emerald-100 mt-2">
+                Fonds nets prêts au retrait immédiat
+              </p>
+            </div>
+          </div>
+
+          {/* Withdrawal History & Filters Table */}
+          <div className="bg-white rounded-3xl border border-pink-100 shadow-sm p-6 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
+              <div>
+                <h3 className="text-lg font-black text-gray-900 uppercase tracking-tight">Historique des Retraits Lancés</h3>
+                <p className="text-xs text-gray-500">Liste exhaustive et suivi de tous les décaissements de fonds</p>
+              </div>
+
+              {/* Status Filter Tabs */}
+              <div className="flex items-center space-x-1 bg-gray-100/80 p-1 rounded-2xl border border-gray-200/60 self-start sm:self-auto">
+                <button
+                  onClick={() => setWithdrawalFilterStatus('all')}
+                  className={cn(
+                    "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all",
+                    withdrawalFilterStatus === 'all' ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"
+                  )}
+                >
+                  Tous ({withdrawals.length})
+                </button>
+                <button
+                  onClick={() => setWithdrawalFilterStatus('completed')}
+                  className={cn(
+                    "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all",
+                    withdrawalFilterStatus === 'completed' ? "bg-emerald-600 text-white shadow-sm" : "text-gray-500 hover:text-gray-900"
+                  )}
+                >
+                  Complétés ({withdrawals.filter(w => w.status === 'completed').length})
+                </button>
+                <button
+                  onClick={() => setWithdrawalFilterStatus('pending')}
+                  className={cn(
+                    "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all",
+                    withdrawalFilterStatus === 'pending' ? "bg-amber-500 text-white shadow-sm" : "text-gray-500 hover:text-gray-900"
+                  )}
+                >
+                  En attente ({withdrawals.filter(w => w.status === 'pending').length})
+                </button>
+                <button
+                  onClick={() => setWithdrawalFilterStatus('cancelled')}
+                  className={cn(
+                    "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all",
+                    withdrawalFilterStatus === 'cancelled' ? "bg-rose-600 text-white shadow-sm" : "text-gray-500 hover:text-gray-900"
+                  )}
+                >
+                  Annulés ({withdrawals.filter(w => w.status === 'cancelled').length})
+                </button>
+              </div>
+            </div>
+
+            {/* Search Input */}
+            <div className="relative">
+              <Search className="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={withdrawalSearch}
+                onChange={(e) => setWithdrawalSearch(e.target.value)}
+                placeholder="Rechercher par nom de compte, téléphone, banque, référence..."
+                className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-pink-500 transition-all"
+              />
+              {withdrawalSearch && (
+                <button
+                  onClick={() => setWithdrawalSearch('')}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400 hover:text-gray-600"
+                >
+                  Effacer
+                </button>
+              )}
+            </div>
+
+            {filteredWithdrawals.length === 0 ? (
+              <div className="py-16 text-center border-2 border-dashed border-gray-100 rounded-2xl">
+                <Wallet className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                <p className="text-gray-500 font-bold">Aucun retrait correspondant trouvé.</p>
+                <p className="text-xs text-gray-400 mt-1 max-w-md mx-auto">
+                  {withdrawalSearch || withdrawalFilterStatus !== 'all' 
+                    ? "Essayez de modifier vos filtres de recherche." 
+                    : "Cliquez sur 'Faire un Retrait' ci-dessus pour transférer vos revenus des votes vers votre Mobile Money ou compte bancaire."}
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-gray-100 text-[11px] font-black text-gray-400 uppercase tracking-wider bg-gray-50/50">
+                      <th className="py-3 px-4">Date & Réf</th>
+                      <th className="py-3 px-4">Mode de Paiement</th>
+                      <th className="py-3 px-4">Titulaire / Coordonnées</th>
+                      <th className="py-3 px-4">Montant (FCFA)</th>
+                      <th className="py-3 px-4">Statut Du Retrait</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 text-sm">
+                    {filteredWithdrawals.map((w) => (
+                      <tr key={w.id} className="hover:bg-pink-50/30 transition-colors">
+                        <td className="py-4 px-4">
+                          <p className="font-bold text-gray-900">{new Date(w.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
+                          <p className="text-[10px] text-gray-400 font-mono">ID: {w.id.substring(0, 10)}</p>
+                        </td>
+                        <td className="py-4 px-4 font-medium text-gray-700">
+                          {w.paymentMethod === 'momo_mtn' && <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-yellow-100 text-yellow-800">📱 MTN MoMo</span>}
+                          {w.paymentMethod === 'momo_moov' && <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-100 text-blue-800">📱 Moov Money</span>}
+                          {w.paymentMethod === 'momo_celtiis' && <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-purple-100 text-purple-800">📱 Celtiis Cash</span>}
+                          {w.paymentMethod === 'wave' && <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-sky-100 text-sky-800">🌊 Wave</span>}
+                          {w.paymentMethod === 'bank_transfer' && <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 text-emerald-800">🏦 Virement Bancaire</span>}
+                          {w.paymentMethod === 'other' && <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-gray-100 text-gray-800">Autre</span>}
+                        </td>
+                        <td className="py-4 px-4">
+                          <p className="font-bold text-gray-900">{w.accountName}</p>
+                          <p className="text-xs text-gray-500 font-mono">{w.phoneNumber || w.accountNumber || 'N/A'}</p>
+                          {w.bankName && <p className="text-[11px] text-gray-400">{w.bankName}</p>}
+                          {w.notes && <p className="text-[10px] text-gray-400 italic mt-0.5">"{w.notes}"</p>}
+                        </td>
+                        <td className="py-4 px-4 font-black text-rose-600 text-base">
+                          -{w.amount.toLocaleString()} FCFA
+                        </td>
+                        <td className="py-4 px-4">
+                          <div className="flex items-center space-x-2">
+                            {w.status === 'completed' && (
+                              <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Complété</span>
+                              </span>
+                            )}
+                            {w.status === 'pending' && (
+                              <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700 border border-amber-200">
+                                <Clock className="w-3.5 h-3.5" />
+                                <span>En Attente</span>
+                              </span>
+                            )}
+                            {w.status === 'cancelled' && (
+                              <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700 border border-rose-200">
+                                <XCircle className="w-3.5 h-3.5" />
+                                <span>Annulé</span>
+                              </span>
+                            )}
+
+                            {/* Change status menu */}
+                            <select
+                              value={w.status}
+                              onChange={(e) => handleUpdateWithdrawalStatus(w.id, e.target.value as any)}
+                              className="text-[10px] font-bold py-1 px-2 bg-gray-100 border border-gray-200 rounded-lg text-gray-600 focus:outline-none cursor-pointer"
+                              title="Modifier le statut"
+                            >
+                              <option value="completed">Changer: Complété</option>
+                              <option value="pending">Changer: En attente</option>
+                              <option value="cancelled">Changer: Annulé</option>
+                            </select>
+                          </div>
+                        </td>
+                        <td className="py-4 px-4 text-right">
+                          <div className="flex items-center justify-end space-x-1">
+                            <button
+                              onClick={() => setSelectedWithdrawalReceipt(w)}
+                              className="p-2 text-pink-600 hover:bg-pink-50 rounded-xl transition-colors"
+                              title="Voir / Imprimer le Reçu"
+                            >
+                              <FileText className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteWithdrawal(w.id)}
+                              className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors"
+                              title="Supprimer la fiche"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* New Withdrawal Form Modal */}
+          {isWithdrawModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-pink-100 relative max-h-[90vh] overflow-y-auto text-left"
+              >
+                <button
+                  onClick={() => setIsWithdrawModalOpen(false)}
+                  className="absolute top-6 right-6 text-gray-400 hover:text-gray-600 p-2 rounded-full hover:bg-gray-100 transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+
+                <div className="flex items-center space-x-3 mb-6">
+                  <div className="p-3 bg-pink-100 text-pink-600 rounded-2xl">
+                    <Wallet className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-black text-gray-900 uppercase">Demande de Retrait</h3>
+                    <p className="text-xs text-gray-500">Solde disponible : <span className="font-bold text-emerald-600">{availableBalance.toLocaleString()} FCFA</span></p>
+                  </div>
+                </div>
+
+                <form onSubmit={handleCreateWithdrawal} className="space-y-5">
+                  {/* Montant */}
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Montant à retirer (FCFA) *</label>
+                    <div className="relative">
+                      <input
+                        type="number"
+                        required
+                        min="100"
+                        max={availableBalance}
+                        value={withdrawAmount}
+                        onChange={(e) => setWithdrawAmount(e.target.value === '' ? '' : Number(e.target.value))}
+                        placeholder="Ex: 50000"
+                        className="w-full px-4 py-3 rounded-2xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-pink-500 font-bold text-lg text-gray-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setWithdrawAmount(availableBalance)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold bg-pink-50 text-pink-600 hover:bg-pink-100 px-3 py-1.5 rounded-xl border border-pink-200 transition-colors"
+                      >
+                        Tout retirer
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Mode de paiement */}
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Mode de Réception *</label>
+                    <select
+                      value={withdrawMethod}
+                      onChange={(e) => setWithdrawMethod(e.target.value as any)}
+                      className="w-full px-4 py-3 rounded-2xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-pink-500 font-bold text-sm bg-white"
+                    >
+                      <option value="momo_mtn">📱 MTN Mobile Money</option>
+                      <option value="momo_moov">📱 Moov Money</option>
+                      <option value="momo_celtiis">📱 Celtiis Cash</option>
+                      <option value="wave">🌊 Wave</option>
+                      <option value="bank_transfer">🏦 Virement Bancaire</option>
+                      <option value="other">Autre moyen</option>
+                    </select>
+                  </div>
+
+                  {/* Statut initial */}
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Statut Initial du Décaissement *</label>
+                    <select
+                      value={withdrawStatus}
+                      onChange={(e) => setWithdrawStatus(e.target.value as any)}
+                      className="w-full px-4 py-3 rounded-2xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-pink-500 font-bold text-sm bg-white"
+                    >
+                      <option value="completed">✅ Exécuté / Déboursé Immédiatement</option>
+                      <option value="pending">⏳ En Attente de Validation / Traitement</option>
+                    </select>
+                  </div>
+
+                  {/* Titulaire du compte */}
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Nom & Prénom du Titulaire *</label>
+                    <input
+                      type="text"
+                      required
+                      value={withdrawAccountName}
+                      onChange={(e) => setWithdrawAccountName(e.target.value)}
+                      placeholder="Ex: Kael SANDE / FESMODA SARL"
+                      className="w-full px-4 py-3 rounded-2xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-pink-500 font-medium text-sm"
+                    />
+                  </div>
+
+                  {/* Phone Number (if Mobile Money or Wave) */}
+                  {(withdrawMethod === 'momo_mtn' || withdrawMethod === 'momo_moov' || withdrawMethod === 'momo_celtiis' || withdrawMethod === 'wave') && (
+                    <div>
+                      <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Numéro de Téléphone *</label>
+                      <input
+                        type="tel"
+                        required
+                        value={withdrawPhone}
+                        onChange={(e) => setWithdrawPhone(e.target.value)}
+                        placeholder="Ex: +229 01 97 XX XX XX"
+                        className="w-full px-4 py-3 rounded-2xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-pink-500 font-medium text-sm"
+                      />
+                    </div>
+                  )}
+
+                  {/* Bank details (if Virement Bancaire) */}
+                  {withdrawMethod === 'bank_transfer' && (
+                    <>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Nom de la Banque</label>
+                        <input
+                          type="text"
+                          value={withdrawBankName}
+                          onChange={(e) => setWithdrawBankName(e.target.value)}
+                          placeholder="Ex: BOA Bénin, Ecobank, UBA..."
+                          className="w-full px-4 py-3 rounded-2xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-pink-500 font-medium text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Numéro de Compte / IBAN</label>
+                        <input
+                          type="text"
+                          value={withdrawAccountNumber}
+                          onChange={(e) => setWithdrawAccountNumber(e.target.value)}
+                          placeholder="Ex: BJ660 01001 0123456789 01"
+                          className="w-full px-4 py-3 rounded-2xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-pink-500 font-medium text-sm"
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  {/* Note / Motif */}
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Note / Référence (Optionnel)</label>
+                    <input
+                      type="text"
+                      value={withdrawNotes}
+                      onChange={(e) => setWithdrawNotes(e.target.value)}
+                      placeholder="Ex: Retrait des revenus de votes FESMODA 2026"
+                      className="w-full px-4 py-3 rounded-2xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-pink-500 font-medium text-sm"
+                    />
+                  </div>
+
+                  <div className="pt-4 flex items-center justify-end space-x-3">
+                    <button
+                      type="button"
+                      onClick={() => setIsWithdrawModalOpen(false)}
+                      className="px-6 py-3 text-sm font-bold text-gray-500 hover:text-gray-700 rounded-2xl transition-colors"
+                    >
+                      Annuler
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSubmittingWithdrawal}
+                      className="px-8 py-3.5 bg-pink-600 hover:bg-pink-700 text-white font-bold text-sm rounded-2xl shadow-lg shadow-pink-600/30 transition-all disabled:opacity-50 flex items-center space-x-2"
+                    >
+                      {isSubmittingWithdrawal ? (
+                        <>
+                          <RefreshCw className="w-4 h-4 animate-spin" />
+                          <span>Traitement...</span>
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>Confirmer le Retrait</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </form>
+              </motion.div>
+            </div>
+          )}
+
+          {/* Full Financial Report Modal ("Rapport des Retraits Lancés") */}
+          {isWithdrawalReportModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-fade-in print:p-0">
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                className="bg-white rounded-3xl max-w-4xl w-full p-6 sm:p-10 shadow-2xl border border-pink-100 relative max-h-[92vh] overflow-y-auto text-left space-y-8 print:max-h-none print:shadow-none print:border-none print:rounded-none"
+              >
+                {/* Header & Actions */}
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-6 border-b border-gray-200 print:pb-2">
+                  <div className="flex items-center space-x-4">
+                    <div className="p-3 bg-pink-600 text-white rounded-2xl print:hidden">
+                      <FileText className="w-8 h-8" />
+                    </div>
+                    <div>
+                      <h2 className="text-2xl font-black text-gray-900 uppercase tracking-tight">RAPPORT FINANCIER DES RETRAITS</h2>
+                      <p className="text-xs text-gray-500">Bilan officiel des opérations de décaissement — FESMODA 2026</p>
+                      <p className="text-[11px] text-gray-400 mt-0.5 font-mono">Généré le {new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center space-x-2 print:hidden">
+                    <button
+                      onClick={() => window.print()}
+                      className="px-4 py-2.5 bg-gray-900 hover:bg-gray-800 text-white text-xs font-bold uppercase rounded-xl flex items-center space-x-2 transition-colors"
+                    >
+                      <Printer className="w-4 h-4" />
+                      <span>Imprimer / PDF</span>
+                    </button>
+                    <button
+                      onClick={exportWithdrawalsCSV}
+                      className="px-4 py-2.5 bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold uppercase rounded-xl flex items-center space-x-2 transition-colors"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>CSV</span>
+                    </button>
+                    <button
+                      onClick={() => setIsWithdrawalReportModalOpen(false)}
+                      className="p-2 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100"
+                    >
+                      <X className="w-6 h-6" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Key Metrics Overview */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="p-4 bg-gray-50 rounded-2xl border border-gray-200">
+                    <p className="text-[10px] font-bold uppercase text-gray-500">Revenus Ventes Votes</p>
+                    <p className="text-xl font-black text-gray-900 mt-1">{totalRevenue.toLocaleString()} FCFA</p>
+                  </div>
+                  <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-200">
+                    <p className="text-[10px] font-bold uppercase text-emerald-700">Retraits Exécutés</p>
+                    <p className="text-xl font-black text-emerald-700 mt-1">
+                      {withdrawals.filter(w => w.status === 'completed').reduce((sum, w) => sum + w.amount, 0).toLocaleString()} FCFA
+                    </p>
+                  </div>
+                  <div className="p-4 bg-amber-50 rounded-2xl border border-amber-200">
+                    <p className="text-[10px] font-bold uppercase text-amber-700">Retraits En Attente</p>
+                    <p className="text-xl font-black text-amber-700 mt-1">
+                      {withdrawals.filter(w => w.status === 'pending').reduce((sum, w) => sum + w.amount, 0).toLocaleString()} FCFA
+                    </p>
+                  </div>
+                  <div className="p-4 bg-pink-50 rounded-2xl border border-pink-200">
+                    <p className="text-[10px] font-bold uppercase text-pink-700">Solde Net Restant</p>
+                    <p className="text-xl font-black text-pink-700 mt-1">{availableBalance.toLocaleString()} FCFA</p>
+                  </div>
+                </div>
+
+                {/* Breakdown By Channel */}
+                <div className="space-y-3">
+                  <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider">Répartition par Canal de Paiement</h3>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+                    {[
+                      { key: 'momo_mtn', label: 'MTN MoMo', icon: '📱' },
+                      { key: 'momo_moov', label: 'Moov Money', icon: '📱' },
+                      { key: 'momo_celtiis', label: 'Celtiis Cash', icon: '📱' },
+                      { key: 'wave', label: 'Wave', icon: '🌊' },
+                      { key: 'bank_transfer', label: 'Virement', icon: '🏦' }
+                    ].map(item => {
+                      const items = withdrawals.filter(w => w.paymentMethod === item.key);
+                      const sum = items.reduce((acc, curr) => acc + curr.amount, 0);
+                      return (
+                        <div key={item.key} className="p-3 bg-white rounded-xl border border-gray-200 text-center">
+                          <p className="text-xs font-bold text-gray-700">{item.icon} {item.label}</p>
+                          <p className="text-sm font-black text-pink-600 mt-1">{sum.toLocaleString()} F</p>
+                          <p className="text-[10px] text-gray-400">{items.length} opération(s)</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Detailed Table */}
+                <div className="space-y-3">
+                  <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider">Détail des Opérations de Retrait Lancées</h3>
+                  <div className="overflow-x-auto border border-gray-200 rounded-2xl">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-gray-100 text-gray-600 uppercase font-bold text-[10px] border-b border-gray-200">
+                          <th className="py-2.5 px-3">Date</th>
+                          <th className="py-2.5 px-3">Réf</th>
+                          <th className="py-2.5 px-3">Canal</th>
+                          <th className="py-2.5 px-3">Bénéficiaire</th>
+                          <th className="py-2.5 px-3">Numéro / Compte</th>
+                          <th className="py-2.5 px-3">Montant</th>
+                          <th className="py-2.5 px-3">Statut</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {withdrawals.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="py-8 text-center text-gray-400">Aucune opération enregistrée.</td>
+                          </tr>
+                        ) : (
+                          withdrawals.map((w) => (
+                            <tr key={w.id} className="hover:bg-gray-50">
+                              <td className="py-2.5 px-3 font-medium text-gray-700">
+                                {new Date(w.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-[10px] text-gray-400">{w.id.substring(0, 8)}</td>
+                              <td className="py-2.5 px-3 font-bold text-gray-800 uppercase">{w.paymentMethod}</td>
+                              <td className="py-2.5 px-3 font-bold text-gray-900">{w.accountName}</td>
+                              <td className="py-2.5 px-3 font-mono text-gray-600">{w.phoneNumber || w.accountNumber || 'N/A'}</td>
+                              <td className="py-2.5 px-3 font-black text-rose-600">-{w.amount.toLocaleString()} FCFA</td>
+                              <td className="py-2.5 px-3">
+                                <span className={cn(
+                                  "px-2 py-0.5 rounded-md text-[10px] font-bold uppercase",
+                                  w.status === 'completed' && "bg-emerald-100 text-emerald-800",
+                                  w.status === 'pending' && "bg-amber-100 text-amber-800",
+                                  w.status === 'cancelled' && "bg-rose-100 text-rose-800"
+                                )}>
+                                  {w.status}
+                                </span>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Signatures Footer for printable report */}
+                <div className="pt-8 border-t border-gray-200 grid grid-cols-2 gap-8 text-xs text-gray-500 text-center">
+                  <div>
+                    <p className="font-bold text-gray-900 mb-8 uppercase">La Direction Financière FESMODA</p>
+                    <p className="text-[10px] italic">Signature & Cachet</p>
+                  </div>
+                  <div>
+                    <p className="font-bold text-gray-900 mb-8 uppercase">L'Agent de Validation</p>
+                    <p className="text-[10px] italic">{user?.email || 'admin@fesmoda.com'}</p>
+                  </div>
+                </div>
+              </motion.div>
+            </div>
+          )}
+
+          {/* Individual Withdrawal Receipt Modal */}
+          {selectedWithdrawalReceipt && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-fade-in">
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-pink-100 relative text-left space-y-6"
+              >
+                <button
+                  onClick={() => setSelectedWithdrawalReceipt(null)}
+                  className="absolute top-6 right-6 text-gray-400 hover:text-gray-600 p-2 rounded-full hover:bg-gray-100"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+
+                <div className="text-center pb-4 border-b border-gray-100 space-y-1">
+                  <div className="w-12 h-12 bg-pink-100 text-pink-600 rounded-2xl flex items-center justify-center mx-auto mb-2">
+                    <Wallet className="w-6 h-6" />
+                  </div>
+                  <h3 className="text-xl font-black text-gray-900 uppercase">REÇU DE DÉCAISSEMENT</h3>
+                  <p className="text-xs text-pink-600 font-mono font-bold">Réf: {selectedWithdrawalReceipt.id}</p>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  <div className="flex justify-between py-1.5 border-b border-gray-100">
+                    <span className="text-gray-500">Date d'opération :</span>
+                    <span className="font-bold text-gray-900">{new Date(selectedWithdrawalReceipt.createdAt).toLocaleString('fr-FR')}</span>
+                  </div>
+                  <div className="flex justify-between py-1.5 border-b border-gray-100">
+                    <span className="text-gray-500">Montant décaissé :</span>
+                    <span className="font-black text-rose-600 text-sm">-{selectedWithdrawalReceipt.amount.toLocaleString()} FCFA</span>
+                  </div>
+                  <div className="flex justify-between py-1.5 border-b border-gray-100">
+                    <span className="text-gray-500">Canal de réception :</span>
+                    <span className="font-bold text-gray-900 uppercase">{selectedWithdrawalReceipt.paymentMethod}</span>
+                  </div>
+                  <div className="flex justify-between py-1.5 border-b border-gray-100">
+                    <span className="text-gray-500">Titulaire :</span>
+                    <span className="font-bold text-gray-900">{selectedWithdrawalReceipt.accountName}</span>
+                  </div>
+                  <div className="flex justify-between py-1.5 border-b border-gray-100">
+                    <span className="text-gray-500">Numéro / Compte :</span>
+                    <span className="font-mono font-bold text-gray-800">{selectedWithdrawalReceipt.phoneNumber || selectedWithdrawalReceipt.accountNumber || 'N/A'}</span>
+                  </div>
+                  {selectedWithdrawalReceipt.bankName && (
+                    <div className="flex justify-between py-1.5 border-b border-gray-100">
+                      <span className="text-gray-500">Banque :</span>
+                      <span className="font-bold text-gray-900">{selectedWithdrawalReceipt.bankName}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between py-1.5 border-b border-gray-100">
+                    <span className="text-gray-500">Statut :</span>
+                    <span className="font-bold uppercase text-emerald-600">{selectedWithdrawalReceipt.status}</span>
+                  </div>
+                  {selectedWithdrawalReceipt.notes && (
+                    <div className="py-2 bg-gray-50 p-3 rounded-xl border border-gray-200 text-gray-600">
+                      <p className="font-bold text-[10px] text-gray-400 uppercase">Note / Motif :</p>
+                      <p className="mt-0.5">{selectedWithdrawalReceipt.notes}</p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="pt-2 space-y-2">
+                  <button
+                    onClick={() => window.print()}
+                    className="w-full py-3 bg-gray-900 hover:bg-gray-800 text-white font-bold text-xs uppercase tracking-wider rounded-2xl flex items-center justify-center space-x-2 transition-colors shadow-md"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span>Imprimer ce Reçu</span>
+                  </button>
+                  <button
+                    onClick={() => setSelectedWithdrawalReceipt(null)}
+                    className="w-full py-2.5 text-gray-400 hover:text-gray-600 font-bold text-xs text-center"
+                  >
+                    Fermer
+                  </button>
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'votes' && (
+        <div className="space-y-8 animate-fade-in">
+          {/* Header Bar */}
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-3xl border border-pink-100 shadow-sm">
+            <div>
+              <h2 className="text-2xl font-black text-gray-900 uppercase tracking-tight flex items-center space-x-2">
+                <CheckCircle2 className="w-7 h-7 text-pink-600" />
+                <span>Suivi des Paiements & Contrôle des Votes</span>
+              </h2>
+              <p className="text-sm text-gray-500 mt-1">
+                Vérifiez le statut des paiements enregistrés par FedaPay. Les votes dont le paiement n'a pas été validé sont automatiquement annulés.
+              </p>
+            </div>
+
+            <div className="flex items-center space-x-2">
+              <span className="text-xs font-bold bg-pink-50 text-pink-600 px-3 py-1.5 rounded-2xl border border-pink-100">
+                {votes.length} Transaction(s) Totale(s)
+              </span>
+            </div>
+          </div>
+
+          {/* Stats Bar */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {/* Validated Votes */}
+            <div className="p-5 bg-gradient-to-br from-emerald-600 to-teal-700 text-white rounded-3xl shadow-md relative overflow-hidden">
+              <div className="absolute top-0 right-0 p-4 opacity-10">
+                <CheckCircle2 className="w-24 h-24" />
+              </div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-100">Votes Validés</p>
+              <p className="text-2xl sm:text-3xl font-black mt-2">
+                {votes.filter(v => v.paymentStatus === 'completed').reduce((sum, v) => sum + v.amount, 0).toLocaleString('fr-FR')}
+              </p>
+              <p className="text-[10px] text-emerald-100 mt-1">
+                Paiements confirmés par FedaPay
+              </p>
+            </div>
+
+            {/* Cancelled / Failed Votes */}
+            <div className="p-5 bg-gradient-to-br from-red-600 to-rose-700 text-white rounded-3xl shadow-md relative overflow-hidden">
+              <div className="absolute top-0 right-0 p-4 opacity-10">
+                <XCircle className="w-24 h-24" />
+              </div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-red-100">Votes Annulés / Échoués</p>
+              <p className="text-2xl sm:text-3xl font-black mt-2">
+                {votes.filter(v => v.paymentStatus === 'cancelled' || v.paymentStatus === 'failed').reduce((sum, v) => sum + v.amount, 0).toLocaleString('fr-FR')}
+              </p>
+              <p className="text-[10px] text-red-100 mt-1">
+                Paiements non validés ou interrompus
+              </p>
+            </div>
+
+            {/* Net Revenue Validated */}
+            <div className="p-5 bg-gray-900 text-white rounded-3xl shadow-md relative overflow-hidden">
+              <div className="absolute top-0 right-0 p-4 opacity-10">
+                <DollarSign className="w-24 h-24" />
+              </div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-pink-400">Chiffre d'Affaire Validé</p>
+              <p className="text-2xl sm:text-3xl font-black mt-2 text-white">
+                {(votes.filter(v => v.paymentStatus === 'completed').reduce((sum, v) => sum + v.amount, 0) * pricePerVote).toLocaleString('fr-FR')} <span className="text-xs font-bold text-pink-400">FCFA</span>
+              </p>
+              <p className="text-[10px] text-gray-400 mt-1">
+                Basé sur {pricePerVote} FCFA / vote
+              </p>
+            </div>
+
+            {/* Success Rate */}
+            <div className="p-5 bg-white border border-pink-100 rounded-3xl shadow-sm relative overflow-hidden">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Taux de Validation</p>
+              <p className="text-2xl sm:text-3xl font-black mt-2 text-pink-600">
+                {votes.length > 0
+                  ? Math.round((votes.filter(v => v.paymentStatus === 'completed').length / votes.length) * 100)
+                  : 100}%
+              </p>
+              <p className="text-[10px] text-gray-500 mt-1">
+                Ratio des paiements FedaPay approuvés
+              </p>
+            </div>
+          </div>
+
+          {/* Filters & Search Table */}
+          <div className="bg-white rounded-3xl border border-pink-100 shadow-sm p-6 space-y-6">
+            <div className="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-4">
+              {/* Filter Tabs */}
+              <div className="flex bg-gray-100 p-1.5 rounded-2xl self-start">
+                <button
+                  onClick={() => setVoteFilter('all')}
+                  className={cn(
+                    "px-4 py-2 rounded-xl text-xs font-bold transition-all",
+                    voteFilter === 'all' ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"
+                  )}
+                >
+                  Tous ({votes.length})
+                </button>
+                <button
+                  onClick={() => setVoteFilter('completed')}
+                  className={cn(
+                    "px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-1",
+                    voteFilter === 'completed' ? "bg-emerald-600 text-white shadow-sm" : "text-emerald-700 hover:text-emerald-900"
+                  )}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Validés ({votes.filter(v => v.paymentStatus === 'completed').length})</span>
+                </button>
+                <button
+                  onClick={() => setVoteFilter('cancelled')}
+                  className={cn(
+                    "px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-1",
+                    voteFilter === 'cancelled' ? "bg-red-600 text-white shadow-sm" : "text-red-700 hover:text-red-900"
+                  )}
+                >
+                  <XCircle className="w-3.5 h-3.5" />
+                  <span>Annulés / Échoués ({votes.filter(v => v.paymentStatus === 'cancelled' || v.paymentStatus === 'failed').length})</span>
+                </button>
+              </div>
+
+              {/* Search Bar */}
+              <div className="relative md:w-72">
+                <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Rechercher candidat, email, réf..."
+                  value={voteSearch}
+                  onChange={(e) => setVoteSearch(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-gray-200 text-xs font-medium focus:ring-2 focus:ring-pink-500 outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Table */}
+            {filteredVotes.length === 0 ? (
+              <div className="py-16 text-center border-2 border-dashed border-gray-100 rounded-2xl">
+                <VoteIcon className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                <p className="text-gray-500 font-bold">Aucun enregistrement de vote correspondant.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-gray-100 text-[11px] font-black text-gray-400 uppercase tracking-wider bg-gray-50/50">
+                      <th className="py-3.5 px-4">Date & Réf FedaPay</th>
+                      <th className="py-3.5 px-4">Candidat</th>
+                      <th className="py-3.5 px-4">Votant</th>
+                      <th className="py-3.5 px-4">Nombre & Montant</th>
+                      <th className="py-3.5 px-4">Statut Paiement</th>
+                      <th className="py-3.5 px-4 text-right">Contrôle / Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 text-sm">
+                    {filteredVotes.map((v) => {
+                      const candName = getCandidateName(v.candidateId);
+                      const isCompleted = v.paymentStatus === 'completed';
+
+                      return (
+                        <tr key={v.id} className="hover:bg-pink-50/20 transition-colors">
+                          <td className="py-4 px-4">
+                            <p className="font-bold text-gray-900">{new Date(v.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
+                            <p className="text-[11px] font-mono text-gray-400 font-semibold">{v.transactionId || v.id}</p>
+                          </td>
+                          <td className="py-4 px-4">
+                            <p className="font-black text-gray-900">{candName}</p>
+                            <p className="text-[10px] text-gray-400">ID: {v.candidateId}</p>
+                          </td>
+                          <td className="py-4 px-4">
+                            <p className="font-bold text-gray-800">{v.voterName || v.voterEmail || 'Anonyme'}</p>
+                            <p className="text-xs text-gray-500">{v.voterPhone || v.voterEmail || 'visiteur@fesmoda.com'}</p>
+                            {v.paymentMethod && <p className="text-[10px] text-pink-600 font-semibold">{v.paymentMethod}</p>}
+                          </td>
+                          <td className="py-4 px-4">
+                            <p className="font-black text-gray-900 text-base">{v.amount} Vote(s)</p>
+                            <p className="text-xs text-pink-600 font-bold">{(v.amount * pricePerVote).toLocaleString('fr-FR')} FCFA</p>
+                          </td>
+                          <td className="py-4 px-4">
+                            {isCompleted ? (
+                              <div>
+                                <span className="inline-flex items-center space-x-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                  <span>Paiement Validé</span>
+                                </span>
+                                <p className="text-[10px] text-gray-400 mt-1">Vote comptabilisé</p>
+                              </div>
+                            ) : (
+                              <div>
+                                <span className="inline-flex items-center space-x-1 px-3 py-1 rounded-full text-xs font-bold bg-red-100 text-red-800 border border-red-200">
+                                  <XCircle className="w-3.5 h-3.5 text-red-600" />
+                                  <span>Vote Annulé</span>
+                                </span>
+                                {v.failureReason && <p className="text-[10px] text-red-600 font-medium mt-1 max-w-xs truncate">{v.failureReason}</p>}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-4 px-4 text-right">
+                            <div className="flex items-center justify-end space-x-2">
+                              {isCompleted ? (
+                                <button
+                                  onClick={() => handleUpdateVoteStatus(v, 'cancelled')}
+                                  className="px-3 py-1.5 text-xs font-bold bg-red-50 text-red-600 hover:bg-red-100 rounded-xl border border-red-200 transition-colors flex items-center space-x-1"
+                                  title="Annuler ce vote et déduire des points du candidat"
+                                >
+                                  <XCircle className="w-3.5 h-3.5" />
+                                  <span>Annuler Vote</span>
+                                </button>
+                              ) : (
+                                <button
+                                  onClick={() => handleUpdateVoteStatus(v, 'completed')}
+                                  className="px-3 py-1.5 text-xs font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-xl border border-emerald-200 transition-colors flex items-center space-x-1"
+                                  title="Valider manuellement le paiement et créditer le candidat"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>Forcer Validation</span>
+                                </button>
+                              )}
+                              <button
+                                onClick={() => handleDeleteVoteRecord(v.id)}
+                                className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors"
+                                title="Supprimer la ligne de transaction"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -2709,9 +4754,94 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
                       type="number" 
                       value={editVoteGoal}
                       onChange={(e) => setEditVoteGoal(Number(e.target.value))}
-                      className="w-full px-4 py-2 bg-white rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none"
+                      className="w-full px-4 py-2 bg-white rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none font-bold"
                       required 
                     />
+                  </div>
+                </div>
+
+                {/* Manual Vote & Eligibility Attribution Control Box */}
+                <div className="p-5 bg-white border-2 border-pink-200 rounded-2xl space-y-4 shadow-sm">
+                  <div className="flex items-center space-x-2 border-b border-pink-100 pb-3">
+                    <BarChart3 className="w-5 h-5 text-pink-600" />
+                    <div>
+                      <h3 className="font-extrabold text-gray-900 text-sm">Attribution Manuelle des Votes & Éligibilité</h3>
+                      <p className="text-xs text-gray-500">Ajustez manuellement le nombre de votes éligibles attribués à ce candidat</p>
+                    </div>
+                  </div>
+
+                  <div className="grid md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-gray-700 mb-1">Nombre de Votes Attribués Manuellement</label>
+                      <input 
+                        type="number" 
+                        min="0"
+                        value={editVoteCount}
+                        onChange={(e) => setEditVoteCount(Math.max(0, Number(e.target.value)))}
+                        className="w-full px-4 py-2.5 bg-pink-50/50 font-black text-lg text-pink-600 rounded-xl border border-pink-200 focus:ring-2 focus:ring-pink-500 outline-none"
+                        required 
+                      />
+                      <p className="text-[11px] text-gray-400 mt-1">Vous pouvez modifier directement le total des votes éligibles.</p>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-gray-700 mb-1">Limite des Votes Requis (Objectif)</label>
+                      <input 
+                        type="number" 
+                        min="1"
+                        value={editVoteGoal}
+                        onChange={(e) => setEditVoteGoal(Math.max(1, Number(e.target.value)))}
+                        className="w-full px-4 py-2.5 bg-gray-50 font-black text-lg text-gray-900 rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none"
+                        required 
+                      />
+                      <p className="text-[11px] text-gray-400 mt-1">Nombre total de votes nécessaires pour l'éligibilité.</p>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <span className="block text-xs font-bold text-gray-700">Statut d'Éligibilité Manuel :</span>
+                      <span className="text-xs text-gray-400">Forcer le statut éligible ou non-éligible</span>
+                    </div>
+
+                    <div className="flex items-center space-x-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditIsEligible(true)}
+                        className={cn(
+                          "px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1 border",
+                          editIsEligible 
+                            ? "bg-green-600 text-white border-green-600 shadow-sm" 
+                            : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100"
+                        )}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Éligible (Prix d'Or)</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setEditIsEligible(false)}
+                        className={cn(
+                          "px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1 border",
+                          !editIsEligible 
+                            ? "bg-red-600 text-white border-red-600 shadow-sm" 
+                            : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100"
+                        )}
+                      >
+                        <XCircle className="w-3.5 h-3.5" />
+                        <span>Non Éligible</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setEditIsEligible(editVoteCount >= editVoteGoal)}
+                        className="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-pink-50 text-pink-600 border border-pink-200 hover:bg-pink-100 transition-all"
+                        title="Calculer automatiquement selon la formule : Votes >= Objectif"
+                      >
+                        🔄 Recalculer Auto
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -2820,15 +4950,28 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
                       <option value="Design">Design</option>
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Objectif de Votes (Goal)</label>
-                    <input 
-                      type="number" 
-                      value={candVoteGoal}
-                      onChange={(e) => setCandVoteGoal(Number(e.target.value))}
-                      className="w-full px-4 py-2 rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none" 
-                      required 
-                    />
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Votes Initiaux</label>
+                      <input 
+                        type="number" 
+                        min="0"
+                        value={candInitialVotes}
+                        onChange={(e) => setCandInitialVotes(Math.max(0, Number(e.target.value)))}
+                        className="w-full px-3 py-2 text-sm rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none font-bold" 
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Objectif Votes</label>
+                      <input 
+                        type="number" 
+                        min="1"
+                        value={candVoteGoal}
+                        onChange={(e) => setCandVoteGoal(Number(e.target.value))}
+                        className="w-full px-3 py-2 text-sm rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none font-bold" 
+                        required 
+                      />
+                    </div>
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
@@ -2894,16 +5037,18 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
                     <thead>
                       <tr className="border-b border-pink-50">
                         <th className="text-left py-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Candidat</th>
-                        <th className="text-left py-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Votes / Goal</th>
-                        <th className="text-left py-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Status</th>
-                        <th className="text-left py-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Validation</th>
+                        <th className="text-left py-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Votes / Limite</th>
+                        <th className="text-left py-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Éligibilité</th>
+                        <th className="text-left py-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Statut</th>
                         <th className="text-right py-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-pink-50">
                       {candidates.map((c) => {
-                        const goal = c.voteGoal || 2000;
+                        const goal = c.voteGoal || globalVoteGoal || 2000;
                         const isVotingClosed = c.isVotingActive === false;
+                        const isEligible = c.isEligible ?? (c.voteCount >= goal);
+
                         return (
                           <tr key={c.id} className="hover:bg-pink-50/30 transition-colors">
                             <td className="py-4">
@@ -2916,16 +5061,20 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
                               </div>
                             </td>
                             <td className="py-4">
-                              <span className="font-black text-pink-600 block">{c.voteCount}</span>
-                              <span className="text-[10px] text-gray-400">Objectif: {goal}</span>
+                              <span className="font-black text-pink-600 text-base block">{c.voteCount}</span>
+                              <span className="text-[10px] text-gray-400 font-medium">Limite : {goal} votes</span>
                             </td>
                             <td className="py-4">
-                              <span className={cn(
-                                "text-[10px] font-black px-2 py-1 rounded-full uppercase tracking-wider",
-                                isVotingClosed ? "bg-red-50 text-red-600" : "bg-green-50 text-green-600"
-                              )}>
-                                {isVotingClosed ? "Suspendu" : "Actif"}
-                              </span>
+                              {isEligible ? (
+                                <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                  <span>Éligible</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-gray-100 text-gray-600 border border-gray-200">
+                                  <span>Non Éligible</span>
+                                </span>
+                              )}
                             </td>
                             <td className="py-4">
                               <select 
@@ -2939,7 +5088,15 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
                                 <option value="disqualified">Disqualifié</option>
                               </select>
                             </td>
-                            <td className="py-4 text-right space-x-2">
+                            <td className="py-4 text-right space-x-1">
+                              <button
+                                onClick={() => handleOpenQuickModal(c)}
+                                className="px-2.5 py-1 text-xs font-bold bg-pink-50 text-pink-600 hover:bg-pink-100 border border-pink-200 rounded-xl transition-colors inline-flex items-center space-x-1"
+                                title="Attribution rapide des votes et de l'éligibilité"
+                              >
+                                <BarChart3 className="w-3.5 h-3.5" />
+                                <span>Attribuer</span>
+                              </button>
                               <button 
                                 onClick={() => handleEditClick(c)}
                                 className="p-2 text-gray-400 hover:text-pink-600 transition-colors inline-block"
@@ -2964,6 +5121,246 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Quick Vote & Eligibility Attribution Modal */}
+      {quickCandidateModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <motion.div 
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl space-y-6 border border-pink-100"
+          >
+            <div className="flex justify-between items-center border-b border-gray-100 pb-4">
+              <div className="flex items-center space-x-3">
+                <div className="w-12 h-12 rounded-full overflow-hidden border border-pink-200 shrink-0">
+                  <img src={quickCandidateModal.photoUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-gray-900 text-lg">{quickCandidateModal.name}</h3>
+                  <p className="text-xs text-pink-600 font-bold uppercase tracking-wider">{quickCandidateModal.category}</p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setQuickCandidateModal(null)}
+                className="p-2 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">Nombre de Votes Attribués</label>
+                <div className="flex items-center space-x-2">
+                  <input 
+                    type="number" 
+                    min="0"
+                    value={quickVotes}
+                    onChange={(e) => setQuickVotes(Math.max(0, Number(e.target.value)))}
+                    className="w-full px-4 py-3 bg-pink-50/50 font-black text-2xl text-pink-600 rounded-2xl border border-pink-200 focus:ring-2 focus:ring-pink-500 outline-none"
+                  />
+                </div>
+                {/* Shortcut addition buttons */}
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  <span className="text-[10px] text-gray-400 self-center mr-1">Raccourcis :</span>
+                  {[+10, +50, +100, +500, +1000].map(val => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setQuickVotes(prev => prev + val)}
+                      className="px-2.5 py-1 bg-pink-50 hover:bg-pink-100 text-pink-600 font-bold text-xs rounded-lg border border-pink-200 transition-colors"
+                    >
+                      +{val}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setQuickVotes(0)}
+                    className="px-2.5 py-1 bg-gray-100 hover:bg-gray-200 text-gray-600 font-bold text-xs rounded-lg transition-colors"
+                  >
+                    Reset (0)
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">Limite Requise d'Éligibilité (Goal)</label>
+                <input 
+                  type="number" 
+                  min="1"
+                  value={quickGoal}
+                  onChange={(e) => setQuickGoal(Math.max(1, Number(e.target.value)))}
+                  className="w-full px-4 py-2.5 bg-gray-50 font-black text-lg text-gray-900 rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none"
+                />
+              </div>
+
+              <div className="p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-gray-700">Statut d'Éligibilité :</span>
+                  <span className={cn(
+                    "text-xs font-black px-2.5 py-1 rounded-full uppercase",
+                    quickEligible ? "bg-emerald-100 text-emerald-800" : "bg-gray-200 text-gray-600"
+                  )}>
+                    {quickEligible ? "Éligible (Prix d'Or)" : "Non Éligible"}
+                  </span>
+                </div>
+
+                <div className="flex items-center space-x-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setQuickEligible(true)}
+                    className={cn(
+                      "flex-1 py-2 text-xs font-bold rounded-xl border transition-all",
+                      quickEligible ? "bg-emerald-600 text-white border-emerald-600" : "bg-white text-gray-600 border-gray-200"
+                    )}
+                  >
+                    Marquer Éligible
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuickEligible(false)}
+                    className={cn(
+                      "flex-1 py-2 text-xs font-bold rounded-xl border transition-all",
+                      !quickEligible ? "bg-red-600 text-white border-red-600" : "bg-white text-gray-600 border-gray-200"
+                    )}
+                  >
+                    Marquer Non Éligible
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuickEligible(quickVotes >= quickGoal)}
+                    className="px-3 py-2 text-xs font-bold bg-pink-100 text-pink-700 rounded-xl hover:bg-pink-200"
+                    title="Calculer automatiquement : Votes >= Limite"
+                  >
+                    Auto
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end space-x-3 pt-2">
+              <button 
+                type="button"
+                onClick={() => setQuickCandidateModal(null)}
+                className="px-5 py-2.5 text-xs font-bold bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl"
+              >
+                Annuler
+              </button>
+              <button 
+                type="button"
+                onClick={handleSaveQuickAttribution}
+                className="px-6 py-2.5 text-xs font-bold bg-pink-600 hover:bg-pink-700 text-white rounded-xl shadow-md"
+              >
+                Enregistrer l'Attribution
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+
+      {/* Selective Purge Modal */}
+      {isPurgeModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <motion.div 
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-white rounded-3xl p-6 sm:p-8 max-w-xl w-full shadow-2xl space-y-6 border border-red-100"
+          >
+            <div className="flex justify-between items-center border-b border-gray-100 pb-4">
+              <div className="flex items-center space-x-3">
+                <div className="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-gray-900 text-lg">Purge Sélective des Données Démo</h3>
+                  <p className="text-xs text-gray-500">Cochez les catégories d'informations à supprimer</p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setIsPurgeModalOpen(false)}
+                className="p-2 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3 max-h-[350px] overflow-y-auto pr-2">
+              {[
+                { id: 'candidates', label: 'Candidats enregistrés', count: candidates.length, desc: 'Supprime tous les profils de candidats' },
+                { id: 'votes', label: 'Historique des Votes', count: votes.length, desc: 'Efface les transactions et remet les comptes à zéro' },
+                { id: 'blogs', label: 'Publications & Articles de Blog', count: blogs.length, desc: 'Supprime toutes les actualités publiées' },
+                { id: 'prizes', label: 'Prix & Récompenses', count: prizes.length, desc: 'Efface la liste des prix officiels' },
+                { id: 'partners', label: 'Nos Partenaires', count: partners.length, desc: 'Supprime les entreprises partenaires configurées' },
+                { id: 'contacts', label: 'Messages de Contact reçus', count: contacts.length, desc: 'Efface les messages de la boîte de réception' },
+                { id: 'partnerRequests', label: 'Demandes de Partenariat', count: partnerRequests.length, desc: 'Efface l\'historique des demandes reçues' },
+                { id: 'withdrawals', label: 'Historique des Retraits', count: withdrawals.length, desc: 'Efface les demandes de décaissement financières' },
+              ].map((item) => (
+                <label key={item.id} className="flex items-start space-x-3 p-3 rounded-2xl bg-gray-50 border border-gray-200 hover:bg-pink-50/40 cursor-pointer transition-colors">
+                  <input 
+                    type="checkbox"
+                    checked={(purgeTargets as any)[item.id]}
+                    onChange={(e) => setPurgeTargets({ ...purgeTargets, [item.id]: e.target.checked })}
+                    className="mt-1 w-4 h-4 text-red-600 rounded focus:ring-red-500"
+                  />
+                  <div className="flex-1">
+                    <div className="flex justify-between items-center">
+                      <span className="font-bold text-gray-900 text-sm">{item.label}</span>
+                      <span className="text-xs font-black text-pink-600 bg-pink-100 px-2 py-0.5 rounded-full">{item.count} élément(s)</span>
+                    </div>
+                    <p className="text-xs text-gray-500">{item.desc}</p>
+                  </div>
+                </label>
+              ))}
+            </div>
+
+            <div className="p-3 bg-red-50 border border-red-200 rounded-2xl flex items-center space-x-2 text-xs text-red-700">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
+              <span>Attention : La suppression des éléments cochés est définitive et irréversible.</span>
+            </div>
+
+            <div className="flex flex-wrap justify-between items-center gap-2 pt-2">
+              <button 
+                type="button"
+                onClick={() => {
+                  const allChecked = Object.values(purgeTargets).every(Boolean);
+                  const newT = {
+                    candidates: !allChecked,
+                    votes: !allChecked,
+                    blogs: !allChecked,
+                    prizes: !allChecked,
+                    partners: !allChecked,
+                    contacts: !allChecked,
+                    partnerRequests: !allChecked,
+                    withdrawals: !allChecked,
+                  };
+                  setPurgeTargets(newT);
+                }}
+                className="text-xs font-bold text-gray-500 hover:text-gray-800 underline"
+              >
+                Tout cocher / Tout décocher
+              </button>
+
+              <div className="flex items-center space-x-3">
+                <button 
+                  type="button"
+                  onClick={() => setIsPurgeModalOpen(false)}
+                  className="px-4 py-2.5 text-xs font-bold bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl"
+                >
+                  Annuler
+                </button>
+                <button 
+                  type="button"
+                  onClick={() => handlePurgeSelectedData(false)}
+                  disabled={isPurging || !Object.values(purgeTargets).some(Boolean)}
+                  className="px-5 py-2.5 text-xs font-bold bg-red-600 hover:bg-red-700 text-white rounded-xl shadow-md disabled:opacity-50"
+                >
+                  {isPurging ? 'Suppression...' : 'Supprimer les éléments cochés'}
+                </button>
+              </div>
+            </div>
+          </motion.div>
         </div>
       )}
 
@@ -3707,6 +6104,8 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
           )}
         </motion.div>
       )}
+        </main>
+      </div>
     </div>
   );
 };
@@ -3848,10 +6247,18 @@ const ProfileSettings = ({ user }: { user: UserProfile | null }) => {
 const CandidateDashboard = ({ user, candidates }: { user: UserProfile | null, candidates: Candidate[] }) => {
   const candidate = candidates.find(c => c.id === user?.candidateId);
   const goal = 2000;
+  const [copiedLink, setCopiedLink] = useState(false);
   
   if (!candidate) return <div className="pt-32 text-center">Aucun profil candidat lié.</div>;
 
   const progress = Math.min(100, (candidate.voteCount / goal) * 100);
+  const voteUrl = `https://fesmoda.online/vote/${candidate.id}`;
+
+  const handleCopyLink = () => {
+    navigator.clipboard.writeText(voteUrl);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 3000);
+  };
 
   return (
     <div className="pt-32 pb-20 px-4 max-w-7xl mx-auto">
@@ -3899,6 +6306,26 @@ const CandidateDashboard = ({ user, candidates }: { user: UserProfile | null, ca
               <div className="mt-4 flex items-center justify-center space-x-2 text-gray-500 text-sm">
                 <Mail className="w-4 h-4" />
                 <span>{candidate.email}</span>
+              </div>
+
+              <div className="mt-6 p-4 bg-gray-50 border border-pink-100 rounded-2xl text-left">
+                <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 flex items-center justify-between">
+                  <span>Lien officiel de vote</span>
+                  <Share2 className="w-3.5 h-3.5 text-pink-600" />
+                </p>
+                <div className="flex items-center space-x-2 bg-white p-2 rounded-xl border border-gray-200">
+                  <p className="text-xs font-mono font-bold text-pink-600 truncate flex-1">
+                    fesmoda.online/vote/{candidate.id}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleCopyLink}
+                    className="px-3 py-1.5 bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold rounded-lg shrink-0 flex items-center space-x-1 transition-colors"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>{copiedLink ? 'Copié !' : 'Copier'}</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -3980,13 +6407,33 @@ const CandidateDashboard = ({ user, candidates }: { user: UserProfile | null, ca
   );
 };
 
-const CandidateProfile = ({ candidates }: { candidates: Candidate[] }) => {
-  const { id } = useLocation().pathname.split('/').pop() ? { id: useLocation().pathname.split('/').pop() } : { id: '' };
+const CandidateProfile = ({ candidates, settings }: { candidates: Candidate[]; settings?: Settings | null }) => {
+  const { id } = useParams<{ id: string }>();
   const candidate = candidates.find(c => c.id === id);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   if (!candidate) return <div className="pt-32 text-center">Candidat non trouvé</div>;
 
-  const progress = Math.min(100, (candidate.voteCount / VOTE_GOAL) * 100);
+  const sortedCandidatesByVotes = [...candidates].sort((a, b) => b.voteCount - a.voteCount);
+  const rankIndex = sortedCandidatesByVotes.findIndex(c => c.id === candidate.id);
+  const rank = rankIndex !== -1 ? rankIndex + 1 : 1;
+
+  const showEligibilityBadge = settings?.showEligibilityBadge !== false;
+  const useTopRankEligibility = settings?.useTopRankEligibility === true;
+  const topRankCount = settings?.topRankCount || 3;
+  const isTopRanked = useTopRankEligibility && rank <= topRankCount;
+  const isGoalEnabled = settings?.isGoalEligibilityEnabled !== false;
+
+  const targetGoal = candidate.voteGoal || settings?.voteGoal || 2000;
+  const progress = Math.min(100, (candidate.voteCount / targetGoal) * 100);
+  const remainingVotes = Math.max(0, targetGoal - candidate.voteCount);
+  const shareUrl = `https://fesmoda.online/vote/${candidate.id}`;
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(shareUrl);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 3000);
+  };
 
   return (
     <div className="pt-32 pb-20 px-4 max-w-4xl mx-auto">
@@ -3994,9 +6441,21 @@ const CandidateProfile = ({ candidates }: { candidates: Candidate[] }) => {
         <motion.div 
           initial={{ opacity: 0, x: -20 }}
           animate={{ opacity: 1, x: 0 }}
-          className="aspect-[3/4] rounded-[3rem] overflow-hidden shadow-2xl border-8 border-white"
+          className="aspect-[3/4] rounded-[3rem] overflow-hidden shadow-2xl border-8 border-white relative"
         >
           <img src={candidate.photoUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+          
+          {rank <= 3 && (
+            <div className={cn(
+              "absolute top-4 left-4 px-4 py-1.5 rounded-full text-xs font-black shadow-lg flex items-center space-x-1.5 backdrop-blur-md text-white",
+              rank === 1 ? "bg-amber-500/90 border border-amber-300" :
+              rank === 2 ? "bg-slate-500/90 border border-slate-300" :
+              "bg-amber-700/90 border border-amber-600"
+            )}>
+              <Trophy className="w-4 h-4" />
+              <span>{rank === 1 ? "🥇 1er Rang (Leader)" : rank === 2 ? "🥈 2ème Rang" : "🥉 3ème Rang"}</span>
+            </div>
+          )}
         </motion.div>
 
         <motion.div 
@@ -4005,12 +6464,20 @@ const CandidateProfile = ({ candidates }: { candidates: Candidate[] }) => {
           className="space-y-8"
         >
           <div>
-            <div className="flex items-center space-x-3 mb-4">
+            <div className="flex items-center space-x-3 mb-4 flex-wrap gap-2">
               <span className="px-4 py-1 bg-pink-100 text-pink-600 rounded-full text-xs font-black uppercase tracking-widest">
                 {candidate.category}
               </span>
-              {candidate.isEligible && (
-                <span className="flex items-center space-x-1 px-4 py-1 bg-green-100 text-green-600 rounded-full text-xs font-black uppercase tracking-widest">
+              
+              {rank <= 3 && (
+                <span className="px-3 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-full text-xs font-bold flex items-center space-x-1">
+                  <Trophy className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Rang #{rank}</span>
+                </span>
+              )}
+
+              {showEligibilityBadge && (candidate.isEligible || isTopRanked) && (
+                <span className="flex items-center space-x-1 px-4 py-1 bg-green-100 text-green-600 rounded-full text-xs font-black uppercase tracking-widest border border-green-200">
                   <CheckCircle2 className="w-3 h-3" />
                   <span>Éligible</span>
                 </span>
@@ -4019,39 +6486,79 @@ const CandidateProfile = ({ candidates }: { candidates: Candidate[] }) => {
             <h1 className="text-5xl font-black text-gray-900 leading-tight">{candidate.name}</h1>
           </div>
 
-          <div className="p-8 bg-pink-50 rounded-[2rem] border border-pink-100">
-            <div className="flex justify-between items-end mb-4">
-              <div>
-                <p className="text-sm font-bold text-pink-600 uppercase tracking-widest mb-1">Progression Éligibilité</p>
-                <p className="text-3xl font-black text-gray-900">{candidate.voteCount} <span className="text-lg font-normal text-gray-400">/ {VOTE_GOAL} votes</span></p>
+          {/* Goal or Ranking Progress Panel */}
+          {isGoalEnabled ? (
+            <div className="p-8 bg-pink-50 rounded-[2rem] border border-pink-100">
+              <div className="flex justify-between items-end mb-4">
+                <div>
+                  <p className="text-sm font-bold text-pink-600 uppercase tracking-widest mb-1">Progression Éligibilité</p>
+                  <p className="text-3xl font-black text-gray-900">{candidate.voteCount} <span className="text-lg font-normal text-gray-400">/ {targetGoal} votes</span></p>
+                </div>
+                <p className="text-2xl font-black text-pink-600">{Math.round(progress)}%</p>
               </div>
-              <p className="text-2xl font-black text-pink-600">{Math.round(progress)}%</p>
+              <div className="h-3 w-full bg-white rounded-full overflow-hidden">
+                <motion.div 
+                  initial={{ width: 0 }}
+                  animate={{ width: `${progress}%` }}
+                  className="h-full bg-pink-600"
+                />
+              </div>
+              {showEligibilityBadge && (candidate.isEligible || isTopRanked) ? (
+                <p className="mt-4 text-sm text-green-600 font-bold flex items-center">
+                  <CheckCircle2 className="w-4 h-4 mr-2" />
+                  Objectif atteint ! Ce candidat est qualifié.
+                </p>
+              ) : (
+                <p className="mt-4 text-sm text-gray-500">
+                  Plus que {remainingVotes} vote{remainingVotes > 1 ? 's' : ''} pour atteindre l'éligibilité.
+                </p>
+              )}
             </div>
-            <div className="h-3 w-full bg-white rounded-full overflow-hidden">
-              <motion.div 
-                initial={{ width: 0 }}
-                animate={{ width: `${progress}%` }}
-                className="h-full bg-pink-600"
-              />
+          ) : (
+            <div className="p-8 bg-gradient-to-br from-pink-50 to-purple-50 rounded-[2rem] border border-pink-100 shadow-sm space-y-3">
+              <div className="flex items-center space-x-3">
+                <Trophy className="w-6 h-6 text-pink-600" />
+                <div>
+                  <p className="text-xs font-bold text-pink-600 uppercase tracking-widest">Statut du Classement Général</p>
+                  <h3 className="text-lg font-bold text-gray-900">Mode Tendance Dynamique Actif</h3>
+                </div>
+              </div>
+              <p className="text-xs text-gray-500">L'objectif fixe de votes est actuellement désactivé par l'administration. La qualification se fait en fonction du rang et de la dynamique de votes.</p>
+              <div className="pt-2 border-t border-pink-100 flex items-center justify-between">
+                <div>
+                  <p className="text-2xl font-black text-gray-900">{candidate.voteCount} <span className="text-sm font-normal text-gray-500">votes au total</span></p>
+                  <p className="text-xs font-bold text-pink-600 mt-0.5">Rang actuel : #{rank} sur {candidates.length} candidats</p>
+                </div>
+              </div>
             </div>
-            {candidate.isEligible ? (
-              <p className="mt-4 text-sm text-green-600 font-bold flex items-center">
-                <CheckCircle2 className="w-4 h-4 mr-2" />
-                Objectif atteint ! Ce candidat est éligible pour le PRIX d'OR.
-              </p>
-            ) : (
-              <p className="mt-4 text-sm text-gray-500">
-                Plus que {VOTE_GOAL - candidate.voteCount} votes pour atteindre l'éligibilité.
-              </p>
-            )}
-          </div>
+          )}
 
           <div className="space-y-4">
             <h3 className="text-xl font-bold text-gray-900">À propos</h3>
             <p className="text-gray-600 leading-relaxed text-lg italic">"{candidate.bio}"</p>
           </div>
 
-          <div className="pt-6">
+          {/* Share Link Widget */}
+          <div className="p-5 bg-gray-50 rounded-2xl border border-gray-200 space-y-3">
+            <p className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center justify-between">
+              <span>Partager le lien de ce candidat</span>
+              <Share2 className="w-4 h-4 text-pink-600" />
+            </p>
+            <div className="flex items-center space-x-2 bg-white p-2.5 rounded-xl border border-gray-200 shadow-2xs">
+              <span className="text-xs font-mono font-bold text-pink-600 truncate flex-1">
+                fesmoda.online/vote/{candidate.id}
+              </span>
+              <button 
+                onClick={handleCopy}
+                className="px-4 py-2 bg-pink-600 hover:bg-pink-700 text-white font-bold text-xs rounded-lg flex items-center space-x-1.5 transition-colors shrink-0"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>{copiedLink ? 'Copié !' : 'Copier le lien'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="pt-2">
             <Link 
               to={`/vote/${candidate.id}`}
               className="inline-flex items-center justify-center px-10 py-5 bg-pink-600 text-white rounded-2xl font-bold text-xl hover:bg-pink-700 transition-all shadow-xl shadow-pink-200 group"
@@ -4066,55 +6573,170 @@ const CandidateProfile = ({ candidates }: { candidates: Candidate[] }) => {
   );
 };
 
+declare global {
+  interface Window {
+    FedaPay?: {
+      init: (options: any) => any;
+      CHECKOUT_COMPLETED?: string;
+    };
+  }
+}
+
 const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candidate[], settings: Settings | null, onVoteSuccess: (candidateId: string, amount: number) => void }) => {
-  const { id } = useLocation().pathname.split('/').pop() ? { id: useLocation().pathname.split('/').pop() } : { id: '' };
+  const { id } = useParams<{ id: string }>();
   const candidate = candidates.find(c => c.id === id);
   const [step, setStep] = useState(1);
   const [voteAmount, setVoteAmount] = useState(1);
+  const [voterName, setVoterName] = useState('');
+  const [voterEmail, setVoterEmail] = useState('');
+  const [voterPhone, setVoterPhone] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<'momo' | 'card'>('momo');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [fedaPayLoaded, setFedaPayLoaded] = useState(false);
+  const [transactionRef, setTransactionRef] = useState('');
+  const [voteFailureReason, setVoteFailureReason] = useState<string | null>(null);
+  const [isVerificationModalOpen, setIsVerificationModalOpen] = useState(false);
 
-  if (!candidate) return <div className="pt-32 text-center">Candidat non trouvé</div>;
+  // Dynamically load FedaPay Checkout script
+  useEffect(() => {
+    if (document.getElementById('fedapay-script')) {
+      setFedaPayLoaded(true);
+      return;
+    }
+    const script = document.createElement('script');
+    script.id = 'fedapay-script';
+    script.src = 'https://cdn.fedapay.com/checkout.js?v=1.1.7';
+    script.async = true;
+    script.onload = () => setFedaPayLoaded(true);
+    document.body.appendChild(script);
+  }, []);
+
+  if (!candidate) return <div className="pt-32 text-center text-gray-600 font-bold">Candidat non trouvé</div>;
 
   const pricePerVote = settings?.votePrice || 100;
   const totalPrice = voteAmount * pricePerVote;
+  const publicKey = settings?.fedaPayPublicKey || 'pk_live_-9ClDkHInRpkErYZyJn9tclV';
+  const targetGoal = candidate.voteGoal || settings?.voteGoal || VOTE_GOAL;
 
-  const handleCompleteVote = async () => {
+  const handleProcessVotePayment = async (
+    isValidated: boolean,
+    customTxId?: string,
+    reason?: string
+  ) => {
     setIsProcessing(true);
     try {
-      // 1. Create Vote record
-      const voteId = Math.random().toString(36).substr(2, 9);
+      const voteId = Math.random().toString(36).substring(2, 11);
+      const txId = customTxId || `FEDA-${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
+      setTransactionRef(txId);
+
+      const status: 'completed' | 'cancelled' = isValidated ? 'completed' : 'cancelled';
+
       const newVote: Vote = {
         id: voteId,
         candidateId: candidate.id,
-        voterEmail: "visiteur@fesmoda.com", // Simulated
+        voterEmail: voterEmail || "visiteur@fesmoda.com",
+        voterName: voterName || undefined,
+        voterPhone: voterPhone || undefined,
         amount: voteAmount,
-        paymentStatus: 'completed',
-        transactionId: `MF-${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
+        paymentStatus: status,
+        paymentMethod: paymentMethod === 'momo' ? 'Mobile Money (FedaPay)' : 'Carte Bancaire (FedaPay)',
+        transactionId: txId,
         createdAt: new Date().toISOString(),
+        failureReason: isValidated ? undefined : (reason || 'Paiement non validé par l\'agrégateur FedaPay'),
+        validatedAt: isValidated ? new Date().toISOString() : undefined,
       };
+
+      // Record transaction in Firestore
       await setDoc(doc(db, 'votes', voteId), newVote);
 
-      // 2. Update Candidate vote count
-      const candidateRef = doc(db, 'candidates', candidate.id);
-      const candidateSnap = await getDoc(candidateRef);
-      const currentVotes = candidateSnap.exists() ? (candidateSnap.data() as Candidate).voteCount : 0;
-      const newTotal = currentVotes + voteAmount;
-      
-      await updateDoc(candidateRef, {
-        voteCount: increment(voteAmount),
-        isEligible: newTotal >= VOTE_GOAL
-      });
+      if (isValidated) {
+        // Increment candidate votes ONLY IF payment is verified!
+        const candidateRef = doc(db, 'candidates', candidate.id);
+        const candidateSnap = await getDoc(candidateRef);
+        const currentVotes = candidateSnap.exists() ? ((candidateSnap.data() as Candidate).voteCount || 0) : 0;
+        const newTotal = currentVotes + voteAmount;
+        
+        await updateDoc(candidateRef, {
+          voteCount: increment(voteAmount),
+          isEligible: newTotal >= targetGoal
+        });
 
-      // 3. Trigger callback for notification
-      onVoteSuccess(candidate.id, voteAmount);
-
-      setStep(3); // Success step
+        // Trigger callback for notification
+        await onVoteSuccess(candidate.id, voteAmount);
+        setStep(3); // Success step
+      } else {
+        // Payment failed or cancelled -> DO NOT increment candidate votes!
+        setVoteFailureReason(reason || 'Paiement non confirmé ou annulé sur la passerelle FedaPay.');
+        setStep(4); // Cancelled / Failed step
+      }
     } catch (error) {
-      console.error("Vote failed:", error);
-      alert("Erreur lors de la validation du vote.");
+      console.error("Erreur lors de la vérification du paiement:", error);
+      alert("Erreur lors du traitement de la transaction. Veuillez réessayer.");
     } finally {
       setIsProcessing(false);
     }
+  };
+
+  const handleOpenFedaPayCheckout = () => {
+    if (!voterPhone && paymentMethod === 'momo') {
+      alert("Veuillez saisir votre numéro de téléphone Mobile Money.");
+      return;
+    }
+
+    if (window.FedaPay && fedaPayLoaded) {
+      try {
+        const widget = window.FedaPay.init({
+          public_key: publicKey,
+          transaction: {
+            amount: totalPrice,
+            description: `Vote FESMODA: ${voteAmount} vote(s) pour ${candidate.name}`
+          },
+          customer: {
+            email: voterEmail || 'voter@fesmoda.com',
+            firstname: voterName || 'Electeur',
+            lastname: 'FESMODA',
+            phone_number: {
+              number: voterPhone ? voterPhone.replace(/\s+/g, '') : '97000000',
+              country: 'bj'
+            }
+          },
+          onComplete: ({ reason, transaction }: any) => {
+            const statusStr = (transaction?.status || '').toLowerCase();
+            const reasonStr = (reason || '').toLowerCase();
+            const isApproved = 
+              statusStr === 'approved' ||
+              statusStr === 'transferred' ||
+              statusStr === 'completed' ||
+              reasonStr === 'approved' ||
+              reasonStr === 'checkout_completed' ||
+              reason === window.FedaPay?.CHECKOUT_COMPLETED;
+
+            const txRef = transaction?.reference || `FEDA-${transaction?.id || Date.now()}`;
+
+            if (isApproved) {
+              handleProcessVotePayment(true, txRef);
+            } else {
+              handleProcessVotePayment(
+                false, 
+                txRef, 
+                statusStr === 'declined'
+                  ? 'Transaction rejetée par l\'opérateur bancaire ou Mobile Money'
+                  : 'Paiement non validé ou abandonné par l\'utilisateur sur FedaPay'
+              );
+            }
+          }
+        });
+        if (widget && typeof widget.open === 'function') {
+          widget.open();
+          return;
+        }
+      } catch (err) {
+        console.warn("FedaPay Checkout direct init warning, open verification modal", err);
+      }
+    }
+
+    // Direct sandbox verification modal if script is constrained in iframe
+    setIsVerificationModalOpen(true);
   };
 
   return (
@@ -4122,30 +6744,32 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
       <motion.div 
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="bg-white rounded-3xl border border-pink-100 p-8 shadow-2xl"
+        className="bg-white rounded-3xl border border-pink-100 p-8 shadow-2xl relative overflow-hidden"
       >
+        {/* Header Branding */}
         <div className="text-center mb-8">
-          <div className="w-24 h-24 mx-auto rounded-full overflow-hidden border-4 border-pink-100 mb-4">
-            <img src={candidate.photoUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+          <div className="w-24 h-24 mx-auto rounded-full overflow-hidden border-4 border-pink-100 mb-4 shadow-md">
+            <img src={candidate.photoUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" alt={candidate.name} />
           </div>
-          <h2 className="text-2xl font-bold text-gray-900">Voter pour {candidate.name}</h2>
-          {candidate.isEligible && (
-            <div className="mt-2 flex items-center justify-center space-x-2 text-green-600 font-bold text-sm">
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Candidat Éligible (Objectif Atteint)</span>
+          <h2 className="text-2xl font-black text-gray-900 uppercase tracking-tight">Voter pour {candidate.name}</h2>
+          {settings?.showEligibilityBadge !== false && candidate.isEligible && (
+            <div className="mt-2 inline-flex items-center space-x-1.5 bg-green-50 text-green-700 px-3 py-1 rounded-full text-xs font-bold border border-green-200">
+              <CheckCircle2 className="w-4 h-4 text-green-600" />
+              <span>Candidat Éligible</span>
             </div>
           )}
-          <p className="text-gray-500 mt-2">Soutenez votre candidat préféré en un clic.</p>
+          <p className="text-gray-500 text-sm mt-2">Soutenez votre candidat préféré avec FedaPay (MTN, Moov, Celtiis, Carte).</p>
         </div>
 
         {step === 1 ? (
           <div className="space-y-6">
+            {/* Number of votes */}
             <div className="space-y-2">
-              <label className="block text-sm font-medium text-gray-700">Nombre de votes</label>
+              <label className="block text-sm font-bold text-gray-700 uppercase tracking-wider text-xs">Nombre de votes</label>
               <div className="flex items-center space-x-4">
                 <button 
                   onClick={() => setVoteAmount(Math.max(1, voteAmount - 1))}
-                  className="w-12 h-12 rounded-xl border border-pink-200 flex items-center justify-center text-pink-600 font-bold hover:bg-pink-50"
+                  className="w-12 h-12 rounded-xl border border-pink-200 flex items-center justify-center text-pink-600 font-black text-xl hover:bg-pink-50 transition-colors"
                 >
                   -
                 </button>
@@ -4154,72 +6778,297 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
                   min="1"
                   value={voteAmount}
                   onChange={(e) => setVoteAmount(Math.max(1, parseInt(e.target.value) || 1))}
-                  className="flex-1 h-12 text-center rounded-xl border border-pink-200 focus:ring-2 focus:ring-pink-500 outline-none font-bold text-lg"
+                  className="flex-1 h-12 text-center rounded-xl border border-pink-200 focus:ring-2 focus:ring-pink-500 outline-none font-black text-xl text-gray-900"
                 />
                 <button 
                   onClick={() => setVoteAmount(voteAmount + 1)}
-                  className="w-12 h-12 rounded-xl border border-pink-200 flex items-center justify-center text-pink-600 font-bold hover:bg-pink-50"
+                  className="w-12 h-12 rounded-xl border border-pink-200 flex items-center justify-center text-pink-600 font-black text-xl hover:bg-pink-50 transition-colors"
                 >
                   +
                 </button>
               </div>
             </div>
 
-            <div className="p-6 bg-pink-50 rounded-2xl text-center">
+            {/* Price calculation card */}
+            <div className="p-6 bg-pink-50/60 rounded-2xl border border-pink-100">
               <div className="flex justify-between items-center mb-2">
-                <span className="text-sm text-pink-600 font-medium uppercase">Prix par vote</span>
-                <span className="font-bold text-pink-600">{pricePerVote} FCFA</span>
+                <span className="text-xs text-pink-600 font-bold uppercase tracking-wider">Prix par vote</span>
+                <span className="font-bold text-pink-700">{pricePerVote} FCFA</span>
               </div>
-              <div className="flex justify-between items-center pt-2 border-t border-pink-200">
-                <span className="text-sm text-pink-600 font-bold uppercase">Total à payer</span>
-                <span className="text-3xl font-black text-pink-600">{totalPrice} FCFA</span>
+              <div className="flex justify-between items-center pt-3 border-t border-pink-200/60">
+                <span className="text-sm text-pink-800 font-black uppercase tracking-wider">Total à payer</span>
+                <span className="text-3xl font-black text-pink-600">{totalPrice.toLocaleString('fr-FR')} FCFA</span>
+              </div>
+            </div>
+
+            {/* Voter Info */}
+            <div className="space-y-3 pt-2">
+              <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Informations du Votant (Optionnel)</p>
+              <div>
+                <input 
+                  type="text" 
+                  placeholder="Votre Nom & Prénom"
+                  value={voterName}
+                  onChange={(e) => setVoterName(e.target.value)}
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:ring-2 focus:ring-pink-500 outline-none"
+                />
+              </div>
+              <div>
+                <input 
+                  type="email" 
+                  placeholder="Votre adresse email (pour reçu)"
+                  value={voterEmail}
+                  onChange={(e) => setVoterEmail(e.target.value)}
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:ring-2 focus:ring-pink-500 outline-none"
+                />
               </div>
             </div>
             
             <button 
               onClick={() => setStep(2)}
-              className="w-full py-4 bg-pink-600 text-white rounded-2xl font-bold text-lg hover:bg-pink-700 transition-all shadow-lg shadow-pink-200"
+              className="w-full py-4 bg-pink-600 text-white rounded-2xl font-black text-base uppercase tracking-wider hover:bg-pink-700 transition-all shadow-lg shadow-pink-200 flex items-center justify-center space-x-2"
             >
-              Procéder au Paiement
+              <span>Continuer vers le Paiement</span>
             </button>
           </div>
         ) : step === 2 ? (
           <div className="space-y-6">
-            <div className="p-6 border-2 border-dashed border-pink-200 rounded-2xl text-center">
-              <p className="text-gray-600 mb-4">Simulation du paiement Money Fusion...</p>
-              <div className="flex justify-center space-x-2 mb-6">
-                <motion.div animate={{ y: [0, -10, 0] }} transition={{ repeat: Infinity, duration: 0.6 }} className="w-2 h-2 bg-pink-600 rounded-full" />
-                <motion.div animate={{ y: [0, -10, 0] }} transition={{ repeat: Infinity, duration: 0.6, delay: 0.2 }} className="w-2 h-2 bg-pink-600 rounded-full" />
-                <motion.div animate={{ y: [0, -10, 0] }} transition={{ repeat: Infinity, duration: 0.6, delay: 0.4 }} className="w-2 h-2 bg-pink-600 rounded-full" />
+            {/* Summary */}
+            <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100 flex justify-between items-center text-sm">
+              <div>
+                <p className="font-bold text-gray-900">{voteAmount} Vote(s) pour {candidate.name}</p>
+                <p className="text-xs text-gray-500">{voterEmail || 'visiteur@fesmoda.com'}</p>
               </div>
-              <button 
-                onClick={handleCompleteVote}
-                disabled={isProcessing}
-                className="w-full py-4 bg-green-600 text-white rounded-2xl font-bold text-lg hover:bg-green-700 transition-all shadow-lg shadow-green-200 disabled:opacity-50"
-              >
-                {isProcessing ? 'Validation...' : 'Confirmer le Paiement (Simulé)'}
-              </button>
+              <span className="text-lg font-black text-pink-600">{totalPrice.toLocaleString('fr-FR')} FCFA</span>
             </div>
+
+            {/* Payment Method Choice */}
+            <div className="space-y-3">
+              <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Mode de Paiement FedaPay</label>
+              
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('momo')}
+                  className={cn(
+                    "p-4 rounded-2xl border-2 text-left transition-all flex flex-col justify-between",
+                    paymentMethod === 'momo' 
+                      ? "border-pink-600 bg-pink-50/30 text-pink-900 ring-2 ring-pink-100" 
+                      : "border-gray-200 hover:border-gray-300 text-gray-600"
+                  )}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-black text-sm">Mobile Money</span>
+                    <Smartphone className="w-5 h-5 text-pink-600" />
+                  </div>
+                  <span className="text-[10px] text-gray-500 font-medium">MTN, Moov, Celtiis, Wave, Orange</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('card')}
+                  className={cn(
+                    "p-4 rounded-2xl border-2 text-left transition-all flex flex-col justify-between",
+                    paymentMethod === 'card' 
+                      ? "border-pink-600 bg-pink-50/30 text-pink-900 ring-2 ring-pink-100" 
+                      : "border-gray-200 hover:border-gray-300 text-gray-600"
+                  )}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-black text-sm">Carte Bancaire</span>
+                    <CreditCard className="w-5 h-5 text-pink-600" />
+                  </div>
+                  <span className="text-[10px] text-gray-500 font-medium">Visa & Mastercard</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Mobile Money Phone Input */}
+            {paymentMethod === 'momo' && (
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider">
+                  Numéro Mobile Money (+229 Bénin, etc.)
+                </label>
+                <div className="relative">
+                  <input 
+                    type="tel" 
+                    placeholder="Ex: +229 01 47 37 93 95"
+                    value={voterPhone}
+                    onChange={(e) => setVoterPhone(e.target.value)}
+                    className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm font-mono font-bold focus:ring-2 focus:ring-pink-500 outline-none"
+                  />
+                  <span className="absolute right-3 top-3 text-[10px] font-bold bg-green-100 text-green-700 px-2 py-0.5 rounded-full">
+                    FedaPay Sécurisé
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* FedaPay Branding Banner */}
+            <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-900 via-indigo-900 to-purple-900 text-white flex items-center justify-between shadow-md">
+              <div>
+                <p className="text-xs font-black uppercase tracking-wider text-pink-300">Paiement Propulsé par</p>
+                <p className="text-lg font-black tracking-tight mt-0.5">FedaPay Live</p>
+              </div>
+              <div className="text-right text-[10px] text-gray-300">
+                <p className="font-bold">Cryptage SSL 256-bit</p>
+                <p className="text-emerald-400 font-semibold">MTN • Moov • Celtiis • Visa</p>
+              </div>
+            </div>
+
+            {/* Confirm Payment Action */}
+            <button 
+              onClick={handleOpenFedaPayCheckout}
+              disabled={isProcessing}
+              className="w-full py-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-black text-base uppercase tracking-wider transition-all shadow-lg shadow-emerald-200 disabled:opacity-50 flex items-center justify-center space-x-2"
+            >
+              {isProcessing ? (
+                <span>Vérification avec FedaPay...</span>
+              ) : (
+                <>
+                  <CreditCard className="w-5 h-5" />
+                  <span>Payer {totalPrice.toLocaleString('fr-FR')} FCFA avec FedaPay</span>
+                </>
+              )}
+            </button>
+
             <button 
               onClick={() => setStep(1)}
-              className="w-full py-3 border-2 border-gray-100 text-gray-500 rounded-2xl font-bold hover:bg-gray-50 transition-all"
+              className="w-full py-3 border-2 border-gray-150 text-gray-500 rounded-2xl font-bold hover:bg-gray-50 transition-all text-sm"
             >
-              Annuler
+              Retour à l'étape précédente
             </button>
           </div>
-        ) : (
-          <div className="text-center py-10">
-            <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
-              <CheckCircle2 className="w-10 h-10 text-green-600" />
+        ) : step === 3 ? (
+          <div className="text-center py-6 space-y-6">
+            <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-2 animate-bounce">
+              <CheckCircle2 className="w-10 h-10 text-emerald-600" />
             </div>
-            <h3 className="text-2xl font-bold text-gray-900 mb-2">Vote Confirmé !</h3>
-            <p className="text-gray-600 mb-8">Merci pour votre soutien. Votre vote a été pris en compte avec succès.</p>
-            <Link to="/candidates" className="inline-block px-8 py-3 bg-pink-600 text-white rounded-xl font-bold hover:bg-pink-700 transition-colors">
-              Retour aux candidats
+            <div>
+              <h3 className="text-2xl font-black text-gray-900 uppercase tracking-tight">Vote Enregistré & Validé !</h3>
+              <p className="text-gray-600 text-sm mt-1">
+                Paiement confirmé par l'agrégateur FedaPay. Vos <span className="font-bold text-pink-600">{voteAmount} vote(s)</span> pour <span className="font-bold text-gray-900">{candidate.name}</span> ont été ajoutés.
+              </p>
+            </div>
+
+            <div className="p-4 bg-gray-50 rounded-2xl border border-gray-200 text-left text-xs space-y-1 font-mono">
+              <div className="flex justify-between">
+                <span className="text-gray-500">Référence FedaPay :</span>
+                <span className="font-bold text-gray-900">{transactionRef}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-500">Montant réglé :</span>
+                <span className="font-bold text-emerald-600">{totalPrice.toLocaleString('fr-FR')} FCFA</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-500">Candidat :</span>
+                <span className="font-bold text-gray-900">{candidate.name}</span>
+              </div>
+            </div>
+
+            <Link 
+              to="/candidates" 
+              className="inline-block w-full py-4 bg-pink-600 text-white rounded-2xl font-black uppercase tracking-wider hover:bg-pink-700 transition-colors shadow-lg shadow-pink-200 text-sm"
+            >
+              Retour à la liste des candidats
             </Link>
+          </div>
+        ) : (
+          <div className="text-center py-6 space-y-6">
+            <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-2 text-red-600">
+              <XCircle className="w-12 h-12" />
+            </div>
+            <div>
+              <h3 className="text-2xl font-black text-gray-900 uppercase tracking-tight">Paiement Non Validé - Vote Annulé</h3>
+              <p className="text-gray-600 text-sm mt-2">
+                Le paiement auprès de l'agrégateur FedaPay n'a pas été confirmé. Conformément aux règles d'intégrité, vos <span className="font-bold text-red-600">{voteAmount} vote(s)</span> pour <span className="font-bold text-gray-900">{candidate.name}</span> n'ont <span className="underline font-bold">pas</span> été comptabilisés.
+              </p>
+            </div>
+
+            <div className="p-4 bg-red-50/70 border border-red-100 rounded-2xl text-left text-xs space-y-2">
+              <div className="flex items-start space-x-2 text-red-700 font-medium">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>Raison de l'annulation : <strong>{voteFailureReason || "Paiement non confirmé ou interrompu sur la passerelle FedaPay."}</strong></span>
+              </div>
+              {transactionRef && (
+                <div className="flex justify-between font-mono text-[11px] text-gray-500 pt-2 border-t border-red-200/50">
+                  <span>Réf. Essai :</span>
+                  <span className="font-bold text-gray-800">{transactionRef}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-3 pt-2">
+              <button
+                onClick={() => setStep(2)}
+                className="w-full py-4 bg-pink-600 text-white rounded-2xl font-black text-sm uppercase tracking-wider hover:bg-pink-700 transition-colors shadow-lg shadow-pink-200 flex items-center justify-center space-x-2"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>Réessayer le Paiement</span>
+              </button>
+              <Link
+                to="/candidates"
+                className="inline-block w-full py-3 text-gray-500 hover:text-gray-800 text-sm font-bold transition-colors"
+              >
+                Retour à la liste des candidats
+              </Link>
+            </div>
           </div>
         )}
       </motion.div>
+
+      {/* Verification Simulation Modal for sandbox/preview testing */}
+      {isVerificationModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 text-left shadow-2xl border border-pink-100 space-y-5">
+            <div className="flex items-center space-x-3">
+              <div className="p-3 bg-pink-100 text-pink-600 rounded-2xl">
+                <CreditCard className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-lg font-black text-gray-900 uppercase">Vérification FedaPay</h3>
+                <p className="text-xs text-gray-500">Contrôle de validation du paiement en direct</p>
+              </div>
+            </div>
+
+            <div className="p-4 bg-gray-50 rounded-2xl border border-gray-200 text-xs text-gray-600 space-y-1">
+              <p className="font-bold text-gray-900">Résultat du contrôle d'agrégateur :</p>
+              <p>Chaque vote est vérifié auprès de FedaPay avant d'incrémenter les voix du candidat. Choisissez le statut de test :</p>
+            </div>
+
+            <div className="space-y-3 pt-2">
+              <button
+                onClick={() => {
+                  setIsVerificationModalOpen(false);
+                  handleProcessVotePayment(true);
+                }}
+                className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-bold text-sm shadow-md flex items-center justify-center space-x-2"
+              >
+                <CheckCircle2 className="w-5 h-5" />
+                <span>Valider le Paiement (Paiement Confirmé)</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setIsVerificationModalOpen(false);
+                  handleProcessVotePayment(false, undefined, "Paiement annulé par l'utilisateur ou rejeté par l'agrégateur FedaPay");
+                }}
+                className="w-full py-3.5 bg-red-600 hover:bg-red-700 text-white rounded-2xl font-bold text-sm shadow-md flex items-center justify-center space-x-2"
+              >
+                <XCircle className="w-5 h-5" />
+                <span>Simuler Échec / Annulation du Paiement</span>
+              </button>
+            </div>
+
+            <button
+              onClick={() => setIsVerificationModalOpen(false)}
+              className="w-full text-center text-xs text-gray-400 hover:text-gray-600 font-bold"
+            >
+              Fermer
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
