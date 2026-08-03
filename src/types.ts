@@ -4,7 +4,7 @@ export interface Candidate {
   email: string;
   bio: string;
   photoUrl: string;
-  category: 'Fashion' | 'Art' | 'Design';
+  category: string;
   voteCount: number;
   isEligible?: boolean;
   status?: 'active' | 'pending' | 'elite' | 'disqualified';
@@ -50,6 +50,7 @@ export interface Settings {
   isGoalEligibilityEnabled?: boolean;
   useTopRankEligibility?: boolean;
   topRankCount?: number;
+  candidateCategories?: string[];
 }
 
 export interface UserProfile {

@@ -27,6 +27,7 @@ import {
   Bell,
   CheckCircle2,
   Search,
+  Tag,
   BookOpen,
   Edit as EditIcon,
   Plus,
@@ -1550,14 +1551,25 @@ const PartnersPage = ({ partners }: { partners: Partner[] }) => {
 
 const Candidates = ({ candidates, settings }: { candidates: Candidate[]; settings?: Settings | null }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
 
   const sortedCandidatesByVotes = useMemo(() => {
     return [...candidates].sort((a, b) => b.voteCount - a.voteCount);
   }, [candidates]);
 
-  const filteredCandidates = candidates.filter(candidate =>
-    candidate.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const availableCategories = useMemo(() => {
+    const customCats = settings?.candidateCategories && settings.candidateCategories.length > 0 
+      ? settings.candidateCategories 
+      : ['Fashion', 'Art', 'Design'];
+    const candidateCats = candidates.map(c => c.category).filter(Boolean);
+    return Array.from(new Set([...customCats, ...candidateCats]));
+  }, [settings, candidates]);
+
+  const filteredCandidates = candidates.filter(candidate => {
+    const matchesSearch = candidate.name.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesCategory = selectedCategory === 'all' || candidate.category === selectedCategory;
+    return matchesSearch && matchesCategory;
+  });
 
   const showEligibilityBadge = settings?.showEligibilityBadge !== false;
   const useTopRankEligibility = settings?.useTopRankEligibility === true;
@@ -1570,8 +1582,8 @@ const Candidates = ({ candidates, settings }: { candidates: Candidate[]; setting
         <p className="text-gray-500 mt-2">Découvrez les talents qui façonnent l'avenir de la mode.</p>
       </div>
 
-      {/* Search Bar */}
-      <div className="max-w-2xl mx-auto mb-16">
+      {/* Search Bar & Category Filters */}
+      <div className="max-w-3xl mx-auto mb-16 space-y-6">
         <div className="relative group">
           <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
             <Search className="h-5 w-5 text-gray-400 group-focus-within:text-pink-500 transition-colors" />
@@ -1584,9 +1596,39 @@ const Candidates = ({ candidates, settings }: { candidates: Candidate[]; setting
             className="block w-full pl-12 pr-4 py-4 bg-white border border-pink-100 rounded-2xl focus:ring-2 focus:ring-pink-500 focus:border-transparent outline-none shadow-sm hover:shadow-md transition-all text-gray-900 placeholder:text-gray-400"
           />
         </div>
-        {searchQuery && (
-          <p className="mt-3 text-sm text-gray-500 text-center">
-            {filteredCandidates.length} candidat{filteredCandidates.length > 1 ? 's' : ''} trouvé{filteredCandidates.length > 1 ? 's' : ''} pour "{searchQuery}"
+
+        {/* Category Pills */}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <button
+            onClick={() => setSelectedCategory('all')}
+            className={cn(
+              "px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-sm",
+              selectedCategory === 'all'
+                ? "bg-pink-600 text-white shadow-pink-200"
+                : "bg-white text-gray-600 hover:bg-gray-50 border border-gray-200"
+            )}
+          >
+            Toutes les catégories
+          </button>
+          {availableCategories.map(cat => (
+            <button
+              key={cat}
+              onClick={() => setSelectedCategory(cat)}
+              className={cn(
+                "px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-sm",
+                selectedCategory === cat
+                  ? "bg-pink-600 text-white shadow-pink-200"
+                  : "bg-white text-gray-600 hover:bg-gray-50 border border-gray-200"
+              )}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+
+        {(searchQuery || selectedCategory !== 'all') && (
+          <p className="mt-3 text-sm text-gray-500 text-center font-medium">
+            {filteredCandidates.length} candidat{filteredCandidates.length > 1 ? 's' : ''} trouvé{filteredCandidates.length > 1 ? 's' : ''}
           </p>
         )}
       </div>
@@ -2261,7 +2303,7 @@ export default function App() {
               <Route path="/candidates" element={<Candidates candidates={candidates} settings={settings} />} />
               <Route path="/candidats" element={<Candidates candidates={candidates} settings={settings} />} />
               <Route path="/candidate/:id" element={<CandidateProfile candidates={candidates} settings={settings} />} />
-              <Route path="/stats" element={<StatsPage candidates={candidates} />} />
+              <Route path="/stats" element={<StatsPage candidates={candidates} settings={settings} />} />
               <Route path="/about" element={<div className="pt-32 px-4 max-w-3xl mx-auto"><h1 className="text-4xl font-bold mb-8">Qui sommes-nous?</h1><p className="text-lg text-gray-600 leading-relaxed">FESMODA est un événement annuel dédié à la promotion de la mode et de l'art. Notre mission est de fournir une plateforme aux créateurs émergents pour briller et se connecter avec un public passionné.</p></div>} />
               <Route path="/partners" element={<PartnersPage partners={partners} />} />
               <Route path="/contact" element={<ContactPage />} />
@@ -2379,9 +2421,18 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
   const [useTopRankEligibility, setUseTopRankEligibility] = useState<boolean>(settings?.useTopRankEligibility ?? false);
   const [topRankCount, setTopRankCount] = useState<number>(settings?.topRankCount || 3);
 
+  // Candidate Categories state
+  const defaultCategories = ['Fashion', 'Art', 'Design'];
+  const [candidateCategories, setCandidateCategories] = useState<string[]>(
+    settings?.candidateCategories && settings.candidateCategories.length > 0
+      ? settings.candidateCategories
+      : defaultCategories
+  );
+  const [newCategoryInput, setNewCategoryInput] = useState<string>('');
+
   // Candidate form state
   const [candName, setCandName] = useState('');
-  const [candCategory, setCandCategory] = useState<'Fashion' | 'Art' | 'Design'>('Fashion');
+  const [candCategory, setCandCategory] = useState<string>('Fashion');
   const [candEmail, setCandEmail] = useState('');
   const [candPhoto, setCandPhoto] = useState('');
   const [candVoteGoal, setCandVoteGoal] = useState<number>(settings?.voteGoal || 2000);
@@ -2391,7 +2442,7 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
   // Candidate editing state
   const [editingCandidate, setEditingCandidate] = useState<Candidate | null>(null);
   const [editName, setEditName] = useState('');
-  const [editCategory, setEditCategory] = useState<'Fashion' | 'Art' | 'Design'>('Fashion');
+  const [editCategory, setEditCategory] = useState<string>('Fashion');
   const [editEmail, setEditEmail] = useState('');
   const [editPhotoUrl, setEditPhotoUrl] = useState('');
   const [editBio, setEditBio] = useState('');
@@ -2579,6 +2630,9 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
       setIsGoalEligibilityEnabled(settings.isGoalEligibilityEnabled ?? true);
       setUseTopRankEligibility(settings.useTopRankEligibility ?? false);
       setTopRankCount(settings.topRankCount || 3);
+      if (settings.candidateCategories && settings.candidateCategories.length > 0) {
+        setCandidateCategories(settings.candidateCategories);
+      }
     }
   }, [settings]);
 
@@ -2848,6 +2902,27 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
     }
   };
 
+  const handleAddCategory = () => {
+    const trimmed = newCategoryInput.trim();
+    if (!trimmed) return;
+    if (candidateCategories.some(c => c.toLowerCase() === trimmed.toLowerCase())) {
+      alert("Cette catégorie existe déjà.");
+      return;
+    }
+    const updated = [...candidateCategories, trimmed];
+    setCandidateCategories(updated);
+    setNewCategoryInput('');
+  };
+
+  const handleRemoveCategory = (catToRemove: string) => {
+    if (candidateCategories.length <= 1) {
+      alert("Vous devez conserver au moins une catégorie.");
+      return;
+    }
+    const updated = candidateCategories.filter(c => c !== catToRemove);
+    setCandidateCategories(updated);
+  };
+
   const handleSaveSettings = async () => {
     setIsSaving(true);
     try {
@@ -2860,9 +2935,10 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
         showEligibilityBadge,
         isGoalEligibilityEnabled,
         useTopRankEligibility,
-        topRankCount: Number(topRankCount)
+        topRankCount: Number(topRankCount),
+        candidateCategories
       }, { merge: true });
-      alert('Paramètres généraux, règles d\'éligibilité et de visibilité sauvegardés avec succès !');
+      alert('Paramètres généraux, catégories et règles d\'éligibilité sauvegardés avec succès !');
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'settings/global');
     } finally {
@@ -3645,6 +3721,68 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
                         )}
                       >
                         {showEligibilityBadge ? "Affiché" : "Masqué"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 4. Candidate Categories Management Card */}
+                  <div className="p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center space-x-2">
+                        <Tag className="w-4 h-4 text-pink-600" />
+                        <h4 className="text-sm font-bold text-gray-900">Catégories de Candidats Personnalisées</h4>
+                      </div>
+                      <span className="text-xs bg-pink-100 text-pink-700 px-2.5 py-0.5 rounded-full font-bold">
+                        {candidateCategories.length} catégorie{candidateCategories.length > 1 ? 's' : ''}
+                      </span>
+                    </div>
+                    
+                    <p className="text-xs text-gray-500">
+                      Définissez les catégories affichées pour les filtres publics et la sélection lors de l'inscription/édition des candidats.
+                    </p>
+
+                    {/* Current categories badges */}
+                    <div className="flex flex-wrap gap-2">
+                      {candidateCategories.map((cat) => (
+                        <div 
+                          key={cat} 
+                          className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-white border border-pink-200 rounded-xl text-xs font-bold text-gray-800 shadow-sm"
+                        >
+                          <span>{cat}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveCategory(cat)}
+                            className="p-0.5 text-gray-400 hover:text-red-500 transition-colors"
+                            title="Supprimer la catégorie"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Add new category inline form */}
+                    <div className="flex items-center space-x-2 pt-2 border-t border-gray-200/60">
+                      <input 
+                        type="text" 
+                        value={newCategoryInput} 
+                        onChange={(e) => setNewCategoryInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddCategory();
+                          }
+                        }}
+                        placeholder="Ex: Stylisme, Mannequinat, Modélisme..."
+                        className="flex-1 px-3 py-2 rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none text-xs font-medium bg-white" 
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddCategory}
+                        className="px-4 py-2 bg-pink-600 text-white rounded-xl text-xs font-bold hover:bg-pink-700 transition-colors flex items-center space-x-1 shadow-sm shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Ajouter</span>
                       </button>
                     </div>
                   </div>
@@ -4727,12 +4865,12 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
                     <label className="block text-sm font-medium text-gray-700 mb-1">Catégorie</label>
                     <select 
                       value={editCategory}
-                      onChange={(e) => setEditCategory(e.target.value as any)}
-                      className="w-full px-4 py-2 bg-white rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none"
+                      onChange={(e) => setEditCategory(e.target.value)}
+                      className="w-full px-4 py-2 bg-white rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none font-medium text-gray-900"
                     >
-                      <option value="Fashion">Fashion</option>
-                      <option value="Art">Art</option>
-                      <option value="Design">Design</option>
+                      {Array.from(new Set([...candidateCategories, editCategory].filter(Boolean))).map((cat) => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -4941,13 +5079,13 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Catégorie</label>
                     <select 
-                      value={candCategory}
-                      onChange={(e) => setCandCategory(e.target.value as any)}
-                      className="w-full px-4 py-2 rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none"
+                      value={candCategory || candidateCategories[0] || 'Fashion'}
+                      onChange={(e) => setCandCategory(e.target.value)}
+                      className="w-full px-4 py-2 rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none font-medium text-gray-900 bg-white"
                     >
-                      <option value="Fashion">Fashion</option>
-                      <option value="Art">Art</option>
-                      <option value="Design">Design</option>
+                      {candidateCategories.map((cat) => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
                     </select>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -7073,11 +7211,19 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
   );
 };
 
-export const StatsPage = ({ candidates }: { candidates: Candidate[] }) => {
+export const StatsPage = ({ candidates, settings }: { candidates: Candidate[]; settings?: Settings | null }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
 
   const totalVotes = candidates.reduce((sum, c) => sum + c.voteCount, 0);
+
+  const categories = useMemo(() => {
+    const customCats = settings?.candidateCategories && settings.candidateCategories.length > 0 
+      ? settings.candidateCategories 
+      : ['Fashion', 'Art', 'Design'];
+    const candidateCats = candidates.map(c => c.category).filter(Boolean);
+    return Array.from(new Set([...customCats, ...candidateCats]));
+  }, [settings, candidates]);
 
   const filteredCandidates = candidates
     .filter(c => {
@@ -7091,8 +7237,6 @@ export const StatsPage = ({ candidates }: { candidates: Candidate[] }) => {
   const sortedOverall = [...candidates].sort((a, b) => b.voteCount - a.voteCount);
   const podium = sortedOverall.slice(0, 3);
 
-  // Category statistics
-  const categories = ['Fashion', 'Art', 'Design'];
   const getCategoryLeader = (cat: string) => {
     const list = candidates.filter(c => c.category === cat);
     if (list.length === 0) return null;
