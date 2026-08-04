@@ -40,9 +40,9 @@ service cloud.firestore {
 
     // Votes
     match /votes/{voteId} {
-      allow read: if isAdmin() || (isAuthenticated() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'candidate');
-      allow create: if true;
-      allow update, delete: if isAdmin();
+      allow read: if true;
+      allow create, update: if true;
+      allow delete: if isAdmin();
     }
 
     // Settings

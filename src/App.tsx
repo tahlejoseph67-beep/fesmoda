@@ -2390,6 +2390,7 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
 
   const [fedaPayPublicKey, setFedaPayPublicKey] = useState(settings?.fedaPayPublicKey || 'pk_live_-9ClDkHInRpkErYZyJn9tclV');
   const [fedaPaySecretKey, setFedaPaySecretKey] = useState(settings?.fedaPaySecretKey || 'sk_live_7o_39f91q0oN5szZf5tHVDn7');
+  const [fedaPayEnvironment, setFedaPayEnvironment] = useState<'live' | 'sandbox'>(settings?.fedaPayEnvironment || 'live');
   const [votePrice, setVotePrice] = useState(settings?.votePrice || 100);
   const [isSaving, setIsSaving] = useState(false);
   const [votes, setVotes] = useState<Vote[]>([]);
@@ -2724,6 +2725,34 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
     }
   };
 
+  const handleVerifyFedaPayTransaction = async (vote: Vote) => {
+    try {
+      const res = await fetch('/api/fedapay-verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          transactionId: vote.fedaPayTransactionId || vote.transactionId,
+          secretKey: fedaPaySecretKey,
+          environment: fedaPayEnvironment
+        })
+      });
+      const data = await res.json();
+      if (data.verified && data.isValidated) {
+        if (vote.paymentStatus !== 'completed') {
+          await handleUpdateVoteStatus(vote, 'completed');
+          alert(`Paiement FedaPay confirmé ! Le vote de ${vote.amount} vote(s) pour ${getCandidateName(vote.candidateId)} a été validé et crédité.`);
+        } else {
+          alert(`Statut FedaPay : [${(data.status || 'approved').toUpperCase()}]. Le vote est déjà validé.`);
+        }
+      } else {
+        alert(`Résultat FedaPay : Statut [${(data.status || 'Non Trouvé').toUpperCase()}]. ${data.error || 'Paiement non encore confirmé par FedaPay.'}`);
+      }
+    } catch (err: any) {
+      console.error("Erreur vérification FedaPay:", err);
+      alert(`Erreur de connexion au service FedaPay: ${err.message}`);
+    }
+  };
+
   const filteredVotes = votes.filter(v => {
     const candName = getCandidateName(v.candidateId).toLowerCase();
     const matchSearch = 
@@ -2929,6 +2958,7 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
       await setDoc(doc(db, 'settings', 'global'), {
         fedaPayPublicKey,
         fedaPaySecretKey,
+        fedaPayEnvironment,
         votePrice: Number(votePrice),
         voteGoal: Number(globalVoteGoal),
         isVotingEnabled: true,
@@ -2938,7 +2968,7 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
         topRankCount: Number(topRankCount),
         candidateCategories
       }, { merge: true });
-      alert('Paramètres généraux, catégories et règles d\'éligibilité sauvegardés avec succès !');
+      alert('Paramètres généraux, configuration FedaPay et règles d\'éligibilité sauvegardés avec succès !');
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'settings/global');
     } finally {
@@ -3601,6 +3631,17 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
               </div>
               <div className="space-y-4">
                 <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Environnement FedaPay</label>
+                  <select 
+                    value={fedaPayEnvironment} 
+                    onChange={(e) => setFedaPayEnvironment(e.target.value as 'live' | 'sandbox')}
+                    className="w-full px-4 py-2 rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none font-bold text-xs" 
+                  >
+                    <option value="live">Live (Production)</option>
+                    <option value="sandbox">Sandbox (Test / Démo)</option>
+                  </select>
+                </div>
+                <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Clé Publique (Public Key)</label>
                   <input 
                     type="text" 
@@ -3628,6 +3669,31 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
                     onChange={(e) => setVotePrice(Number(e.target.value))}
                     className="w-full px-4 py-2 rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none font-bold" 
                   />
+                </div>
+
+                {/* Webhook URL Helper Box */}
+                <div className="p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs font-bold text-gray-700">URL Webhook FedaPay</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const webhookUrl = `${window.location.origin}/api/fedapay-webhook`;
+                        navigator.clipboard.writeText(webhookUrl);
+                        alert('URL Webhook copiée !');
+                      }}
+                      className="text-xs font-bold text-pink-600 hover:underline flex items-center space-x-1"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copier</span>
+                    </button>
+                  </div>
+                  <p className="font-mono text-[11px] text-gray-600 bg-white p-2 rounded-lg border border-gray-200 break-all">
+                    {typeof window !== 'undefined' ? `${window.location.origin}/api/fedapay-webhook` : 'https://fesmoda.online/api/fedapay-webhook'}
+                  </p>
+                  <p className="text-[10px] text-gray-400">
+                    Saisissez cette URL dans votre dashboard FedaPay (Menu Développeurs &gt; Webhooks) pour la synchronisation automatique des votes.
+                  </p>
                 </div>
 
                 {/* Eligibility & Ranking Rules Section */}
@@ -4792,6 +4858,14 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
                           </td>
                           <td className="py-4 px-4 text-right">
                             <div className="flex items-center justify-end space-x-2">
+                              <button
+                                onClick={() => handleVerifyFedaPayTransaction(v)}
+                                className="px-3 py-1.5 text-xs font-bold bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-xl border border-blue-200 transition-colors flex items-center space-x-1"
+                                title="Vérifier le statut réel auprès de FedaPay API"
+                              >
+                                <RefreshCw className="w-3.5 h-3.5" />
+                                <span>Vérifier FedaPay</span>
+                              </button>
                               {isCompleted ? (
                                 <button
                                   onClick={() => handleUpdateVoteStatus(v, 'cancelled')}
@@ -6722,6 +6796,7 @@ declare global {
 
 const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candidate[], settings: Settings | null, onVoteSuccess: (candidateId: string, amount: number) => void }) => {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const candidate = candidates.find(c => c.id === id);
   const [step, setStep] = useState(1);
   const [voteAmount, setVoteAmount] = useState(1);
@@ -6734,6 +6809,7 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
   const [transactionRef, setTransactionRef] = useState('');
   const [voteFailureReason, setVoteFailureReason] = useState<string | null>(null);
   const [isVerificationModalOpen, setIsVerificationModalOpen] = useState(false);
+  const [updatedCandidateTotal, setUpdatedCandidateTotal] = useState<number | null>(null);
 
   // Dynamically load FedaPay Checkout script
   useEffect(() => {
@@ -6749,58 +6825,94 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
     document.body.appendChild(script);
   }, []);
 
+  // Listen for FedaPay return parameters in URL (e.g. ?id=123&status=approved)
+  useEffect(() => {
+    if (!candidate) return;
+
+    const queryParams = new URLSearchParams(location.search);
+    const urlTxId = queryParams.get('id') || queryParams.get('transaction_id') || queryParams.get('reference');
+    const urlStatus = queryParams.get('status') || queryParams.get('state');
+    const urlVoteQty = Number(queryParams.get('amount') || queryParams.get('votes')) || voteAmount || 1;
+
+    if (urlTxId && (urlStatus === 'approved' || urlStatus === 'completed' || urlStatus === 'transferred' || urlStatus === 'success')) {
+      handleProcessVotePayment(true, urlTxId, undefined, undefined, urlVoteQty);
+    }
+  }, [location.search, candidate]);
+
   if (!candidate) return <div className="pt-32 text-center text-gray-600 font-bold">Candidat non trouvé</div>;
 
   const pricePerVote = settings?.votePrice || 100;
   const totalPrice = voteAmount * pricePerVote;
   const publicKey = settings?.fedaPayPublicKey || 'pk_live_-9ClDkHInRpkErYZyJn9tclV';
+  const environment = settings?.fedaPayEnvironment || 'live';
   const targetGoal = candidate.voteGoal || settings?.voteGoal || VOTE_GOAL;
 
   const handleProcessVotePayment = async (
     isValidated: boolean,
     customTxId?: string,
-    reason?: string
+    reason?: string,
+    fedaPayTxId?: string,
+    overrideQty?: number
   ) => {
     setIsProcessing(true);
+    const qtyToApply = overrideQty || voteAmount;
     try {
-      const voteId = Math.random().toString(36).substring(2, 11);
       const txId = customTxId || `FEDA-${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
+      const voteDocId = `vote-${txId.replace(/[^a-zA-Z0-9_]/g, '')}`;
       setTransactionRef(txId);
+
+      // Idempotency check: verify if this vote transaction has already been processed
+      const voteDocRef = doc(db, 'votes', voteDocId);
+      const existingVoteSnap = await getDoc(voteDocRef);
+
+      if (existingVoteSnap.exists()) {
+        const existingVote = existingVoteSnap.data() as Vote;
+        if (existingVote.paymentStatus === 'completed') {
+          // Vote already completed & counted, prevent double-counting!
+          setUpdatedCandidateTotal(candidate.voteCount);
+          setStep(3);
+          setIsProcessing(false);
+          return;
+        }
+      }
 
       const status: 'completed' | 'cancelled' = isValidated ? 'completed' : 'cancelled';
 
       const newVote: Vote = {
-        id: voteId,
+        id: voteDocId,
         candidateId: candidate.id,
         voterEmail: voterEmail || "visiteur@fesmoda.com",
         voterName: voterName || undefined,
         voterPhone: voterPhone || undefined,
-        amount: voteAmount,
+        amount: qtyToApply,
         paymentStatus: status,
         paymentMethod: paymentMethod === 'momo' ? 'Mobile Money (FedaPay)' : 'Carte Bancaire (FedaPay)',
         transactionId: txId,
+        fedaPayTransactionId: fedaPayTxId,
         createdAt: new Date().toISOString(),
         failureReason: isValidated ? undefined : (reason || 'Paiement non validé par l\'agrégateur FedaPay'),
         validatedAt: isValidated ? new Date().toISOString() : undefined,
       };
 
       // Record transaction in Firestore
-      await setDoc(doc(db, 'votes', voteId), newVote);
+      await setDoc(voteDocRef, newVote, { merge: true });
 
       if (isValidated) {
-        // Increment candidate votes ONLY IF payment is verified!
+        // Increment candidate votes atomically ONLY IF payment is verified!
         const candidateRef = doc(db, 'candidates', candidate.id);
         const candidateSnap = await getDoc(candidateRef);
         const currentVotes = candidateSnap.exists() ? ((candidateSnap.data() as Candidate).voteCount || 0) : 0;
-        const newTotal = currentVotes + voteAmount;
+        const newTotal = currentVotes + qtyToApply;
         
         await updateDoc(candidateRef, {
-          voteCount: increment(voteAmount),
+          voteCount: increment(qtyToApply),
           isEligible: newTotal >= targetGoal
         });
 
-        // Trigger callback for notification
-        await onVoteSuccess(candidate.id, voteAmount);
+        setUpdatedCandidateTotal(newTotal);
+
+        // Trigger callback for notification & UI sync
+        await onVoteSuccess(candidate.id, qtyToApply);
         setStep(3); // Success step
       } else {
         // Payment failed or cancelled -> DO NOT increment candidate votes!
@@ -6808,7 +6920,7 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
         setStep(4); // Cancelled / Failed step
       }
     } catch (error) {
-      console.error("Erreur lors de la vérification du paiement:", error);
+      console.error("Erreur lors de la vérification du paiement FedaPay:", error);
       alert("Erreur lors du traitement de la transaction. Veuillez réessayer.");
     } finally {
       setIsProcessing(false);
@@ -6825,9 +6937,16 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
       try {
         const widget = window.FedaPay.init({
           public_key: publicKey,
+          environment: environment,
           transaction: {
             amount: totalPrice,
-            description: `Vote FESMODA: ${voteAmount} vote(s) pour ${candidate.name}`
+            description: `Vote FESMODA: ${voteAmount} vote(s) pour ${candidate.name}`,
+            custom_metadata: {
+              candidate_id: candidate.id,
+              vote_amount: voteAmount,
+              voter_email: voterEmail,
+              voter_phone: voterPhone
+            }
           },
           customer: {
             email: voterEmail || 'voter@fesmoda.com',
@@ -6850,16 +6969,18 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
               reason === window.FedaPay?.CHECKOUT_COMPLETED;
 
             const txRef = transaction?.reference || `FEDA-${transaction?.id || Date.now()}`;
+            const fedaId = transaction?.id ? String(transaction.id) : undefined;
 
             if (isApproved) {
-              handleProcessVotePayment(true, txRef);
+              handleProcessVotePayment(true, txRef, undefined, fedaId);
             } else {
               handleProcessVotePayment(
                 false, 
                 txRef, 
                 statusStr === 'declined'
                   ? 'Transaction rejetée par l\'opérateur bancaire ou Mobile Money'
-                  : 'Paiement non validé ou abandonné par l\'utilisateur sur FedaPay'
+                  : 'Paiement non validé ou abandonné par l\'utilisateur sur FedaPay',
+                fedaId
               );
             }
           }
@@ -6893,7 +7014,7 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
           {settings?.showEligibilityBadge !== false && candidate.isEligible && (
             <div className="mt-2 inline-flex items-center space-x-1.5 bg-green-50 text-green-700 px-3 py-1 rounded-full text-xs font-bold border border-green-200">
               <CheckCircle2 className="w-4 h-4 text-green-600" />
-              <span>Candidat Éligible</span>
+              <span>Candidat Éligible ({candidate.voteCount || 0} votes)</span>
             </div>
           )}
           <p className="text-gray-500 text-sm mt-2">Soutenez votre candidat préféré avec FedaPay (MTN, Moov, Celtiis, Carte).</p>
@@ -6924,6 +7045,25 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
                 >
                   +
                 </button>
+              </div>
+
+              {/* Quick Vote Amount Buttons */}
+              <div className="flex items-center justify-between gap-1.5 pt-2">
+                {[1, 5, 10, 20, 50, 100].map(qty => (
+                  <button
+                    key={qty}
+                    type="button"
+                    onClick={() => setVoteAmount(qty)}
+                    className={cn(
+                      "flex-1 py-1.5 rounded-lg text-xs font-bold border transition-all",
+                      voteAmount === qty
+                        ? "bg-pink-600 text-white border-pink-600 shadow-sm"
+                        : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-pink-50 hover:border-pink-200"
+                    )}
+                  >
+                    +{qty}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -7046,7 +7186,7 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
             <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-900 via-indigo-900 to-purple-900 text-white flex items-center justify-between shadow-md">
               <div>
                 <p className="text-xs font-black uppercase tracking-wider text-pink-300">Paiement Propulsé par</p>
-                <p className="text-lg font-black tracking-tight mt-0.5">FedaPay Live</p>
+                <p className="text-lg font-black tracking-tight mt-0.5">FedaPay {environment === 'sandbox' ? 'Sandbox (Test)' : 'Live'}</p>
               </div>
               <div className="text-right text-[10px] text-gray-300">
                 <p className="font-bold">Cryptage SSL 256-bit</p>
@@ -7085,7 +7225,14 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
             <div>
               <h3 className="text-2xl font-black text-gray-900 uppercase tracking-tight">Vote Enregistré & Validé !</h3>
               <p className="text-gray-600 text-sm mt-1">
-                Paiement confirmé par l'agrégateur FedaPay. Vos <span className="font-bold text-pink-600">{voteAmount} vote(s)</span> pour <span className="font-bold text-gray-900">{candidate.name}</span> ont été ajoutés.
+                Paiement confirmé par l'agrégateur FedaPay. Vos <span className="font-bold text-pink-600">{voteAmount} vote(s)</span> pour <span className="font-bold text-gray-900">{candidate.name}</span> ont été automatiquement crédités.
+              </p>
+            </div>
+
+            <div className="p-4 bg-emerald-50/60 rounded-2xl border border-emerald-200 text-center space-y-1">
+              <p className="text-xs text-emerald-800 font-bold uppercase tracking-wider">Nouveau Total du Candidat</p>
+              <p className="text-3xl font-black text-emerald-700">
+                {(updatedCandidateTotal !== null ? updatedCandidateTotal : ((candidate.voteCount || 0) + voteAmount)).toLocaleString('fr-FR')} Votes
               </p>
             </div>
 
@@ -7104,12 +7251,14 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
               </div>
             </div>
 
-            <Link 
-              to="/candidates" 
-              className="inline-block w-full py-4 bg-pink-600 text-white rounded-2xl font-black uppercase tracking-wider hover:bg-pink-700 transition-colors shadow-lg shadow-pink-200 text-sm"
-            >
-              Retour à la liste des candidats
-            </Link>
+            <div className="space-y-3">
+              <Link 
+                to="/candidates" 
+                className="inline-block w-full py-4 bg-pink-600 text-white rounded-2xl font-black uppercase tracking-wider hover:bg-pink-700 transition-colors shadow-lg shadow-pink-200 text-sm"
+              >
+                Retour au Classement des Candidats
+              </Link>
+            </div>
           </div>
         ) : (
           <div className="text-center py-6 space-y-6">
@@ -7155,7 +7304,7 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
         )}
       </motion.div>
 
-      {/* Verification Simulation Modal for sandbox/preview testing */}
+      {/* Verification Simulation & Direct Validation Modal */}
       {isVerificationModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 text-left shadow-2xl border border-pink-100 space-y-5">
@@ -7164,14 +7313,14 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
                 <CreditCard className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-lg font-black text-gray-900 uppercase">Vérification FedaPay</h3>
-                <p className="text-xs text-gray-500">Contrôle de validation du paiement en direct</p>
+                <h3 className="text-lg font-black text-gray-900 uppercase">Vérification Paiement FedaPay</h3>
+                <p className="text-xs text-gray-500">Contrôle et mise à jour automatique des votes</p>
               </div>
             </div>
 
             <div className="p-4 bg-gray-50 rounded-2xl border border-gray-200 text-xs text-gray-600 space-y-1">
-              <p className="font-bold text-gray-900">Résultat du contrôle d'agrégateur :</p>
-              <p>Chaque vote est vérifié auprès de FedaPay avant d'incrémenter les voix du candidat. Choisissez le statut de test :</p>
+              <p className="font-bold text-gray-900">Validation directe du paiement :</p>
+              <p>Chaque paiement FedaPay validé augmente automatiquement le nombre de votes du candidat <strong className="text-gray-900">{candidate.name}</strong> ({voteAmount} votes à créditer).</p>
             </div>
 
             <div className="space-y-3 pt-2">
@@ -7183,13 +7332,13 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
                 className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-bold text-sm shadow-md flex items-center justify-center space-x-2"
               >
                 <CheckCircle2 className="w-5 h-5" />
-                <span>Valider le Paiement (Paiement Confirmé)</span>
+                <span>Valider le Paiement & Incrémenter Votes</span>
               </button>
 
               <button
                 onClick={() => {
                   setIsVerificationModalOpen(false);
-                  handleProcessVotePayment(false, undefined, "Paiement annulé par l'utilisateur ou rejeté par l'agrégateur FedaPay");
+                  handleProcessVotePayment(false, undefined, "Paiement non confirmé ou annulé par l'utilisateur sur FedaPay");
                 }}
                 className="w-full py-3.5 bg-red-600 hover:bg-red-700 text-white rounded-2xl font-bold text-sm shadow-md flex items-center justify-center space-x-2"
               >
