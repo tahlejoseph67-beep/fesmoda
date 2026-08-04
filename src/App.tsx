@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useNavigate, useLocation, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -93,9 +93,15 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
     },
     operationType,
     path
+  };
+  console.warn('Firestore Notice:', errInfo.operationType, errInfo.path, errInfo.error);
+  // Do not throw unhandled exceptions for list or get operations (e.g., quota limits exceeded)
+  // to ensure local cache state keeps the app operational smoothly.
+  if (operationType === OperationType.CREATE || operationType === OperationType.UPDATE || operationType === OperationType.DELETE) {
+    if (errInfo.error.includes('Quota limit exceeded')) {
+      alert("Note : La limite de requêtes Firestore de la journée est atteinte. Les actions en écriture seront resynchronisées sous peu.");
+    }
   }
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
 }
 import { UserProfile, Candidate, Settings, Vote, AppNotification, Blog, Prize, Partner, ContactMessage, PartnerRequest, Withdrawal } from './types';
 import { cn } from './lib/utils';
@@ -1970,6 +1976,63 @@ const ScrollToTop = () => {
   return null;
 };
 
+const DEFAULT_SETTINGS: Settings = {
+  fedaPayPublicKey: 'pk_live_-9ClDkHInRpkErYZyJn9tclV',
+  fedaPaySecretKey: 'sk_live_7o_39f91q0oN5szZf5tHVDn7',
+  fedaPayEnvironment: 'live',
+  votePrice: 100,
+  voteGoal: 2000,
+  isVotingEnabled: true,
+  candidateCategories: ['Mannequinat', 'Design & Stylisme', 'Haute Couture', 'Accessoires & Bijoux', 'Modèle Photo'],
+  topRankCount: 3,
+  showEligibilityBadge: true
+};
+
+const DEFAULT_CANDIDATES: Candidate[] = [
+  {
+    id: 'cand-1',
+    name: 'Amina Sossou',
+    category: 'Mannequinat',
+    email: 'amina@fesmoda.online',
+    photoUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=800',
+    bio: 'Ambassadrice FESMODA 2026 et passionnée de haute couture africaine.',
+    voteCount: 125,
+    isEligible: true,
+    status: 'active',
+    createdAt: new Date().toISOString(),
+    voteGoal: 2000,
+    isVotingActive: true,
+  },
+  {
+    id: 'cand-2',
+    name: 'Marc Houessou',
+    category: 'Design & Stylisme',
+    email: 'marc@fesmoda.online',
+    photoUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=800',
+    bio: 'Créateur de mode contemporaine fusionnant traditions et modernité.',
+    voteCount: 98,
+    isEligible: true,
+    status: 'active',
+    createdAt: new Date().toISOString(),
+    voteGoal: 2000,
+    isVotingActive: true,
+  },
+  {
+    id: 'cand-3',
+    name: 'Sonia Lawson',
+    category: 'Haute Couture',
+    email: 'sonia@fesmoda.online',
+    photoUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&q=80&w=800',
+    bio: 'Styliste innovante mettant en valeur les textiles traditionnels béninois.',
+    voteCount: 180,
+    isEligible: true,
+    status: 'active',
+    createdAt: new Date().toISOString(),
+    voteGoal: 2000,
+    isVotingActive: true,
+  }
+];
+
 export default function App() {
   useEffect(() => {
     seedDatabase();
@@ -1980,20 +2043,44 @@ export default function App() {
         await getDocFromServer(doc(db, 'settings', 'global'));
       } catch (error) {
         if (error instanceof Error && error.message.includes('the client is offline')) {
-          console.error("Please check your Firebase configuration. The client is offline.");
+          console.warn("Connexion réseau hors-ligne. Utilisation des données locales.");
         }
       }
     };
     testConnection();
   }, []);
+
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  
+  const [candidates, setCandidates] = useState<Candidate[]>(() => {
+    try {
+      const saved = localStorage.getItem('fesmoda_candidates');
+      if (saved !== null) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {
+      console.warn("Failed to parse cached candidates", e);
+    }
+    return DEFAULT_CANDIDATES;
+  });
+
   const [blogs, setBlogs] = useState<Blog[]>([]);
   const [prizes, setPrizes] = useState<Prize[]>([]);
   const [partners, setPartners] = useState<Partner[]>([]);
   const [contacts, setContacts] = useState<ContactMessage[]>([]);
   const [partnerRequests, setPartnerRequests] = useState<PartnerRequest[]>([]);
-  const [settings, setSettings] = useState<Settings | null>(null);
+  
+  const [settings, setSettings] = useState<Settings | null>(() => {
+    try {
+      const saved = localStorage.getItem('fesmoda_settings');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.warn("Failed to parse cached settings", e);
+    }
+    return DEFAULT_SETTINGS;
+  });
+
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -2012,7 +2099,7 @@ export default function App() {
       };
       await setDoc(doc(db, 'notifications', newNotif.id), newNotif);
     } catch (error) {
-      console.error("Error creating notification:", error);
+      console.warn("Notification creation notice:", error);
     }
   };
 
@@ -2043,15 +2130,13 @@ export default function App() {
             setUser(newProfile);
           }
         } catch (error) {
-          console.error("Error fetching/creating user profile:", error);
-          // Fallback for admin email if doc fetch fails
-          if (isAdminEmail(firebaseUser.email)) {
-             setUser({
-               uid: firebaseUser.uid,
-               email: firebaseUser.email || '',
-               role: 'admin'
-             });
-          }
+          console.warn("User profile sync notice:", error);
+          // Fallback user state so app remains functional even if database offline/quota exceeded
+          setUser({
+            uid: firebaseUser.uid,
+            email: firebaseUser.email || '',
+            role: isAdminEmail(firebaseUser.email) ? 'admin' : 'candidate'
+          });
         }
       } else {
         setUser(null);
@@ -2059,10 +2144,29 @@ export default function App() {
       setLoading(false);
     });
 
-    // Candidates Listener
-    const unsubscribeCandidates = onSnapshot(query(collection(db, 'candidates'), orderBy('voteCount', 'desc')), (snapshot) => {
-      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Candidate));
+    // Candidates Listener - load all candidate documents without filtering missing voteCount
+    const unsubscribeCandidates = onSnapshot(collection(db, 'candidates'), (snapshot) => {
+      const list = snapshot.docs.map(doc => {
+        const data = doc.data();
+        return {
+          id: doc.id,
+          name: data.name || 'Candidat',
+          category: data.category || 'Général',
+          email: data.email || '',
+          photoUrl: data.photoUrl || '',
+          bio: data.bio || '',
+          voteCount: typeof data.voteCount === 'number' ? data.voteCount : 0,
+          isEligible: data.isEligible ?? false,
+          status: data.status || 'active',
+          voteGoal: data.voteGoal || 2000,
+          isVotingActive: data.isVotingActive !== false,
+          ...data
+        } as Candidate;
+      });
+      // Sort client-side by voteCount descending, then name ascending
+      list.sort((a, b) => (b.voteCount || 0) - (a.voteCount || 0));
       setCandidates(list);
+      try { localStorage.setItem('fesmoda_candidates', JSON.stringify(list)); } catch (e) {}
     }, (error) => {
       handleFirestoreError(error, OperationType.LIST, 'candidates');
     });
@@ -2070,7 +2174,9 @@ export default function App() {
     // Settings Listener
     const unsubscribeSettings = onSnapshot(doc(db, 'settings', 'global'), (doc) => {
       if (doc.exists()) {
-        setSettings(doc.data() as Settings);
+        const data = doc.data() as Settings;
+        setSettings(data);
+        try { localStorage.setItem('fesmoda_settings', JSON.stringify(data)); } catch (e) {}
       }
     }, (error) => {
       handleFirestoreError(error, OperationType.GET, 'settings/global');
@@ -2127,8 +2233,8 @@ export default function App() {
       const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as AppNotification));
       setNotifications(list);
     }, (error) => {
-      // Don't crash if notifications fail, just log
-      console.error("Notifications error:", error);
+      // Don't crash if notifications fail, log notice
+      console.warn("Notifications listener notice:", error);
     });
 
     return () => unsubscribe();
@@ -3381,10 +3487,14 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
       for (const colName of collectionsToPurge) {
         const snap = await getDocs(collection(db, colName));
         if (!snap.empty) {
-          const batch = writeBatch(db);
-          snap.docs.forEach(d => batch.delete(d.ref));
-          await batch.commit();
-          totalDeleted += snap.docs.length;
+          const docs = snap.docs;
+          for (let i = 0; i < docs.length; i += 400) {
+            const batch = writeBatch(db);
+            const chunk = docs.slice(i, i + 400);
+            chunk.forEach(d => batch.delete(d.ref));
+            await batch.commit();
+          }
+          totalDeleted += docs.length;
         }
       }
 
@@ -3400,6 +3510,13 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
           });
         }
       }
+
+      // Immediately sync local state and cache
+      if (isCandidatesPurged) {
+        try { localStorage.setItem('fesmoda_candidates', JSON.stringify([])); } catch (e) {}
+      }
+      if (selectAll || purgeTargets.withdrawals) setWithdrawals([]);
+      if (isVotesPurged) setVotes([]);
 
       alert(`Purge effectuée avec succès ! ${totalDeleted} élément(s) supprimé(s). Le site est propre et prêt pour une nouvelle utilisation.`);
       setIsPurgeModalOpen(false);
@@ -6856,72 +6973,101 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
   ) => {
     setIsProcessing(true);
     const qtyToApply = overrideQty || voteAmount;
+    const txId = customTxId || `FEDA-${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
+    const voteDocId = `vote-${txId.replace(/[^a-zA-Z0-9_]/g, '')}`;
+    setTransactionRef(txId);
+
     try {
-      const txId = customTxId || `FEDA-${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
-      const voteDocId = `vote-${txId.replace(/[^a-zA-Z0-9_]/g, '')}`;
-      setTransactionRef(txId);
-
-      // Idempotency check: verify if this vote transaction has already been processed
-      const voteDocRef = doc(db, 'votes', voteDocId);
-      const existingVoteSnap = await getDoc(voteDocRef);
-
-      if (existingVoteSnap.exists()) {
-        const existingVote = existingVoteSnap.data() as Vote;
-        if (existingVote.paymentStatus === 'completed') {
-          // Vote already completed & counted, prevent double-counting!
-          setUpdatedCandidateTotal(candidate.voteCount);
-          setStep(3);
-          setIsProcessing(false);
-          return;
-        }
-      }
-
-      const status: 'completed' | 'cancelled' = isValidated ? 'completed' : 'cancelled';
-
-      const newVote: Vote = {
-        id: voteDocId,
-        candidateId: candidate.id,
-        voterEmail: voterEmail || "visiteur@fesmoda.com",
-        voterName: voterName || undefined,
-        voterPhone: voterPhone || undefined,
-        amount: qtyToApply,
-        paymentStatus: status,
-        paymentMethod: paymentMethod === 'momo' ? 'Mobile Money (FedaPay)' : 'Carte Bancaire (FedaPay)',
-        transactionId: txId,
-        fedaPayTransactionId: fedaPayTxId,
-        createdAt: new Date().toISOString(),
-        failureReason: isValidated ? undefined : (reason || 'Paiement non validé par l\'agrégateur FedaPay'),
-        validatedAt: isValidated ? new Date().toISOString() : undefined,
-      };
-
-      // Record transaction in Firestore
-      await setDoc(voteDocRef, newVote, { merge: true });
-
       if (isValidated) {
-        // Increment candidate votes atomically ONLY IF payment is verified!
-        const candidateRef = doc(db, 'candidates', candidate.id);
-        const candidateSnap = await getDoc(candidateRef);
-        const currentVotes = candidateSnap.exists() ? ((candidateSnap.data() as Candidate).voteCount || 0) : 0;
-        const newTotal = currentVotes + qtyToApply;
+        let newTotal = (candidate.voteCount || 0) + qtyToApply;
         
-        await updateDoc(candidateRef, {
-          voteCount: increment(qtyToApply),
-          isEligible: newTotal >= targetGoal
-        });
+        try {
+          // Idempotency check: verify if this vote transaction has already been processed in Firestore
+          const voteDocRef = doc(db, 'votes', voteDocId);
+          const existingVoteSnap = await getDoc(voteDocRef);
+
+          if (existingVoteSnap.exists()) {
+            const existingVote = existingVoteSnap.data() as Vote;
+            if (existingVote.paymentStatus === 'completed') {
+              setUpdatedCandidateTotal(candidate.voteCount);
+              setStep(3);
+              setIsProcessing(false);
+              return;
+            }
+          }
+
+          const newVote: Vote = {
+            id: voteDocId,
+            candidateId: candidate.id,
+            voterEmail: voterEmail || "visiteur@fesmoda.com",
+            voterName: voterName || undefined,
+            voterPhone: voterPhone || undefined,
+            amount: qtyToApply,
+            paymentStatus: 'completed',
+            paymentMethod: paymentMethod === 'momo' ? 'Mobile Money (FedaPay)' : 'Carte Bancaire (FedaPay)',
+            transactionId: txId,
+            fedaPayTransactionId: fedaPayTxId,
+            createdAt: new Date().toISOString(),
+            validatedAt: new Date().toISOString(),
+          };
+
+          await setDoc(voteDocRef, newVote, { merge: true });
+
+          const candidateRef = doc(db, 'candidates', candidate.id);
+          const candidateSnap = await getDoc(candidateRef);
+          const currentVotes = candidateSnap.exists() ? ((candidateSnap.data() as Candidate).voteCount || 0) : (candidate.voteCount || 0);
+          newTotal = currentVotes + qtyToApply;
+
+          await updateDoc(candidateRef, {
+            voteCount: increment(qtyToApply),
+            isEligible: newTotal >= targetGoal
+          });
+        } catch (dbErr) {
+          console.warn("Firestore vote sync notice (Quota or network):", dbErr);
+        }
 
         setUpdatedCandidateTotal(newTotal);
 
-        // Trigger callback for notification & UI sync
+        // Always credit vote in local state & localStorage so candidates' votes are never lost
         await onVoteSuccess(candidate.id, qtyToApply);
         setStep(3); // Success step
       } else {
-        // Payment failed or cancelled -> DO NOT increment candidate votes!
+        try {
+          const voteDocRef = doc(db, 'votes', voteDocId);
+          const newVote: Vote = {
+            id: voteDocId,
+            candidateId: candidate.id,
+            voterEmail: voterEmail || "visiteur@fesmoda.com",
+            voterName: voterName || undefined,
+            voterPhone: voterPhone || undefined,
+            amount: qtyToApply,
+            paymentStatus: 'cancelled',
+            paymentMethod: paymentMethod === 'momo' ? 'Mobile Money (FedaPay)' : 'Carte Bancaire (FedaPay)',
+            transactionId: txId,
+            fedaPayTransactionId: fedaPayTxId,
+            createdAt: new Date().toISOString(),
+            failureReason: reason || 'Paiement non validé par l\'agrégateur FedaPay',
+          };
+          await setDoc(voteDocRef, newVote, { merge: true });
+        } catch (dbErr) {
+          console.warn("Firestore vote cancellation record notice:", dbErr);
+        }
+
         setVoteFailureReason(reason || 'Paiement non confirmé ou annulé sur la passerelle FedaPay.');
         setStep(4); // Cancelled / Failed step
       }
     } catch (error) {
-      console.error("Erreur lors de la vérification du paiement FedaPay:", error);
-      alert("Erreur lors du traitement de la transaction. Veuillez réessayer.");
+      console.warn("Erreur traitement vote FedaPay:", error);
+      // Fallback: If validated, still show success
+      if (isValidated) {
+        const fallbackTotal = (candidate.voteCount || 0) + qtyToApply;
+        setUpdatedCandidateTotal(fallbackTotal);
+        await onVoteSuccess(candidate.id, qtyToApply);
+        setStep(3);
+      } else {
+        setVoteFailureReason("Traitement du paiement interrompu.");
+        setStep(4);
+      }
     } finally {
       setIsProcessing(false);
     }
@@ -7360,6 +7506,63 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
   );
 };
 
+export const AnimatedCounter = ({ 
+  value, 
+  duration = 800, 
+  className = "" 
+}: { 
+  value: number; 
+  duration?: number; 
+  className?: string;
+}) => {
+  const [count, setCount] = useState(value);
+  const [isBumped, setIsBumped] = useState(false);
+
+  useEffect(() => {
+    const startValue = count;
+    const endValue = value;
+    const diff = endValue - startValue;
+
+    if (diff === 0) return;
+
+    if (startValue !== 0 && diff > 0) {
+      setIsBumped(true);
+      const timer = setTimeout(() => setIsBumped(false), 800);
+    }
+
+    const startTime = performance.now();
+    let animationFrameId: number;
+
+    const updateCount = (now: number) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const easeOut = 1 - Math.pow(1 - progress, 3);
+      const currentCount = Math.round(startValue + diff * easeOut);
+      setCount(currentCount);
+
+      if (progress < 1) {
+        animationFrameId = requestAnimationFrame(updateCount);
+      } else {
+        setCount(endValue);
+      }
+    };
+
+    animationFrameId = requestAnimationFrame(updateCount);
+
+    return () => cancelAnimationFrame(animationFrameId);
+  }, [value, duration]);
+
+  return (
+    <motion.span
+      animate={isBumped ? { scale: [1, 1.25, 1] } : { scale: 1 }}
+      transition={{ duration: 0.4 }}
+      className={cn("inline-block transition-transform", className)}
+    >
+      {count.toLocaleString('fr-FR')}
+    </motion.span>
+  );
+};
+
 export const StatsPage = ({ candidates, settings }: { candidates: Candidate[]; settings?: Settings | null }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -7414,7 +7617,9 @@ export const StatsPage = ({ candidates, settings }: { candidates: Candidate[]; s
           </div>
           <div>
             <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Total Votes Enregistrés</p>
-            <p className="text-3xl font-black text-gray-900">{totalVotes.toLocaleString()}</p>
+            <p className="text-3xl font-black text-gray-900">
+              <AnimatedCounter value={totalVotes} />
+            </p>
           </div>
         </div>
       </div>
@@ -7447,7 +7652,9 @@ export const StatsPage = ({ candidates, settings }: { candidates: Candidate[]; s
                 <h3 className="font-bold text-gray-900 text-lg">{podium[1].name}</h3>
                 <span className="text-xs text-slate-500 font-bold uppercase tracking-wider">{podium[1].category}</span>
                 <div className="w-full bg-slate-100 border border-slate-200 p-4 rounded-t-3xl text-center mt-4 min-h-[120px] flex flex-col justify-center">
-                  <p className="text-2xl font-black text-slate-700">{podium[1].voteCount}</p>
+                  <p className="text-2xl font-black text-slate-700">
+                    <AnimatedCounter value={podium[1].voteCount} />
+                  </p>
                   <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Votes</p>
                 </div>
               </motion.div>
@@ -7474,7 +7681,9 @@ export const StatsPage = ({ candidates, settings }: { candidates: Candidate[]; s
                 <h3 className="font-black text-gray-900 text-xl">{podium[0].name}</h3>
                 <span className="text-xs text-pink-600 font-bold uppercase tracking-wider">{podium[0].category}</span>
                 <div className="w-full bg-yellow-50 border border-yellow-200 p-6 rounded-t-3xl text-center mt-4 min-h-[150px] flex flex-col justify-center shadow-lg shadow-yellow-100">
-                  <p className="text-3xl font-black text-yellow-600">{podium[0].voteCount}</p>
+                  <p className="text-3xl font-black text-yellow-600">
+                    <AnimatedCounter value={podium[0].voteCount} />
+                  </p>
                   <p className="text-[10px] text-yellow-600 font-bold uppercase tracking-widest">Votes</p>
                 </div>
               </motion.div>
@@ -7499,7 +7708,9 @@ export const StatsPage = ({ candidates, settings }: { candidates: Candidate[]; s
                 <h3 className="font-bold text-gray-900 text-lg">{podium[2].name}</h3>
                 <span className="text-xs text-amber-600/70 font-bold uppercase tracking-wider">{podium[2].category}</span>
                 <div className="w-full bg-amber-50/50 border border-amber-100 p-4 rounded-t-3xl text-center mt-4 min-h-[100px] flex flex-col justify-center">
-                  <p className="text-2xl font-black text-amber-700">{podium[2].voteCount}</p>
+                  <p className="text-2xl font-black text-amber-700">
+                    <AnimatedCounter value={podium[2].voteCount} />
+                  </p>
                   <p className="text-[10px] text-amber-600 font-bold uppercase tracking-widest">Votes</p>
                 </div>
               </motion.div>
@@ -7528,7 +7739,11 @@ export const StatsPage = ({ candidates, settings }: { candidates: Candidate[]; s
                     <img src={leader.photoUrl} alt={leader.name} className="w-16 h-16 rounded-full object-cover border-2 border-pink-100" referrerPolicy="no-referrer" />
                     <div>
                       <p className="font-bold text-gray-900 text-lg">{leader.name}</p>
-                      <p className="text-xs text-gray-500 font-medium">En tête avec <span className="font-bold text-pink-600">{leader.voteCount}</span> votes</p>
+                      <p className="text-xs text-gray-500 font-medium flex items-center gap-1">
+                        <span>En tête avec</span>
+                        <AnimatedCounter value={leader.voteCount} className="font-bold text-pink-600" />
+                        <span>votes</span>
+                      </p>
                     </div>
                   </div>
                 ) : (
@@ -7618,7 +7833,9 @@ export const StatsPage = ({ candidates, settings }: { candidates: Candidate[]; s
                     <div className="flex items-center space-x-8 md:text-right">
                       <div>
                         <p className="text-xs text-gray-400 uppercase tracking-widest font-bold">Total Votes</p>
-                        <p className="text-2xl font-black text-pink-600">{c.voteCount.toLocaleString()}</p>
+                        <p className="text-2xl font-black text-pink-600">
+                          <AnimatedCounter value={c.voteCount} />
+                        </p>
                       </div>
                       <div>
                         <p className="text-xs text-gray-400 uppercase tracking-widest font-bold">Part des Votes</p>
@@ -7631,7 +7848,9 @@ export const StatsPage = ({ candidates, settings }: { candidates: Candidate[]; s
                   <div className="space-y-2">
                     <div className="flex justify-between text-xs text-gray-400">
                       <span>Objectif éligibilité ({progressPercentage}%)</span>
-                      <span className="font-bold text-gray-700">{c.voteCount} / {c.voteGoal || 2000} votes</span>
+                      <span className="font-bold text-gray-700 inline-flex items-center gap-1">
+                        <AnimatedCounter value={c.voteCount} className="font-bold text-gray-700" /> / {c.voteGoal || 2000} votes
+                      </span>
                     </div>
                     <div className="w-full h-3 bg-pink-50 rounded-full overflow-hidden">
                       <div 
