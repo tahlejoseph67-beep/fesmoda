@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useNavigate, useLocation, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -93,15 +93,9 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
     },
     operationType,
     path
-  };
-  console.warn('Firestore Notice:', errInfo.operationType, errInfo.path, errInfo.error);
-  // Do not throw unhandled exceptions for list or get operations (e.g., quota limits exceeded)
-  // to ensure local cache state keeps the app operational smoothly.
-  if (operationType === OperationType.CREATE || operationType === OperationType.UPDATE || operationType === OperationType.DELETE) {
-    if (errInfo.error.includes('Quota limit exceeded')) {
-      alert("Note : La limite de requêtes Firestore de la journée est atteinte. Les actions en écriture seront resynchronisées sous peu.");
-    }
   }
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
 }
 import { UserProfile, Candidate, Settings, Vote, AppNotification, Blog, Prize, Partner, ContactMessage, PartnerRequest, Withdrawal } from './types';
 import { cn } from './lib/utils';
@@ -1976,63 +1970,6 @@ const ScrollToTop = () => {
   return null;
 };
 
-const DEFAULT_SETTINGS: Settings = {
-  fedaPayPublicKey: 'pk_live_-9ClDkHInRpkErYZyJn9tclV',
-  fedaPaySecretKey: 'sk_live_7o_39f91q0oN5szZf5tHVDn7',
-  fedaPayEnvironment: 'live',
-  votePrice: 100,
-  voteGoal: 2000,
-  isVotingEnabled: true,
-  candidateCategories: ['Mannequinat', 'Design & Stylisme', 'Haute Couture', 'Accessoires & Bijoux', 'Modèle Photo'],
-  topRankCount: 3,
-  showEligibilityBadge: true
-};
-
-const DEFAULT_CANDIDATES: Candidate[] = [
-  {
-    id: 'cand-1',
-    name: 'Amina Sossou',
-    category: 'Mannequinat',
-    email: 'amina@fesmoda.online',
-    photoUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=800',
-    bio: 'Ambassadrice FESMODA 2026 et passionnée de haute couture africaine.',
-    voteCount: 125,
-    isEligible: true,
-    status: 'active',
-    createdAt: new Date().toISOString(),
-    voteGoal: 2000,
-    isVotingActive: true,
-  },
-  {
-    id: 'cand-2',
-    name: 'Marc Houessou',
-    category: 'Design & Stylisme',
-    email: 'marc@fesmoda.online',
-    photoUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=800',
-    bio: 'Créateur de mode contemporaine fusionnant traditions et modernité.',
-    voteCount: 98,
-    isEligible: true,
-    status: 'active',
-    createdAt: new Date().toISOString(),
-    voteGoal: 2000,
-    isVotingActive: true,
-  },
-  {
-    id: 'cand-3',
-    name: 'Sonia Lawson',
-    category: 'Haute Couture',
-    email: 'sonia@fesmoda.online',
-    photoUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&q=80&w=800',
-    bio: 'Styliste innovante mettant en valeur les textiles traditionnels béninois.',
-    voteCount: 180,
-    isEligible: true,
-    status: 'active',
-    createdAt: new Date().toISOString(),
-    voteGoal: 2000,
-    isVotingActive: true,
-  }
-];
-
 export default function App() {
   useEffect(() => {
     seedDatabase();
@@ -2043,44 +1980,20 @@ export default function App() {
         await getDocFromServer(doc(db, 'settings', 'global'));
       } catch (error) {
         if (error instanceof Error && error.message.includes('the client is offline')) {
-          console.warn("Connexion réseau hors-ligne. Utilisation des données locales.");
+          console.error("Please check your Firebase configuration. The client is offline.");
         }
       }
     };
     testConnection();
   }, []);
-
   const [user, setUser] = useState<UserProfile | null>(null);
-  
-  const [candidates, setCandidates] = useState<Candidate[]>(() => {
-    try {
-      const saved = localStorage.getItem('fesmoda_candidates');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch (e) {
-      console.warn("Failed to parse cached candidates", e);
-    }
-    return DEFAULT_CANDIDATES;
-  });
-
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [blogs, setBlogs] = useState<Blog[]>([]);
   const [prizes, setPrizes] = useState<Prize[]>([]);
   const [partners, setPartners] = useState<Partner[]>([]);
   const [contacts, setContacts] = useState<ContactMessage[]>([]);
   const [partnerRequests, setPartnerRequests] = useState<PartnerRequest[]>([]);
-  
-  const [settings, setSettings] = useState<Settings | null>(() => {
-    try {
-      const saved = localStorage.getItem('fesmoda_settings');
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.warn("Failed to parse cached settings", e);
-    }
-    return DEFAULT_SETTINGS;
-  });
-
+  const [settings, setSettings] = useState<Settings | null>(null);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -2099,7 +2012,7 @@ export default function App() {
       };
       await setDoc(doc(db, 'notifications', newNotif.id), newNotif);
     } catch (error) {
-      console.warn("Notification creation notice:", error);
+      console.error("Error creating notification:", error);
     }
   };
 
@@ -2130,13 +2043,15 @@ export default function App() {
             setUser(newProfile);
           }
         } catch (error) {
-          console.warn("User profile sync notice:", error);
-          // Fallback user state so app remains functional even if database offline/quota exceeded
-          setUser({
-            uid: firebaseUser.uid,
-            email: firebaseUser.email || '',
-            role: isAdminEmail(firebaseUser.email) ? 'admin' : 'candidate'
-          });
+          console.error("Error fetching/creating user profile:", error);
+          // Fallback for admin email if doc fetch fails
+          if (isAdminEmail(firebaseUser.email)) {
+             setUser({
+               uid: firebaseUser.uid,
+               email: firebaseUser.email || '',
+               role: 'admin'
+             });
+          }
         }
       } else {
         setUser(null);
@@ -2144,29 +2059,10 @@ export default function App() {
       setLoading(false);
     });
 
-    // Candidates Listener - load all candidate documents without filtering missing voteCount
-    const unsubscribeCandidates = onSnapshot(collection(db, 'candidates'), (snapshot) => {
-      const list = snapshot.docs.map(doc => {
-        const data = doc.data();
-        return {
-          id: doc.id,
-          name: data.name || 'Candidat',
-          category: data.category || 'Général',
-          email: data.email || '',
-          photoUrl: data.photoUrl || '',
-          bio: data.bio || '',
-          voteCount: typeof data.voteCount === 'number' ? data.voteCount : 0,
-          isEligible: data.isEligible ?? false,
-          status: data.status || 'active',
-          voteGoal: data.voteGoal || 2000,
-          isVotingActive: data.isVotingActive !== false,
-          ...data
-        } as Candidate;
-      });
-      // Sort client-side by voteCount descending, then name ascending
-      list.sort((a, b) => (b.voteCount || 0) - (a.voteCount || 0));
+    // Candidates Listener
+    const unsubscribeCandidates = onSnapshot(query(collection(db, 'candidates'), orderBy('voteCount', 'desc')), (snapshot) => {
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Candidate));
       setCandidates(list);
-      try { localStorage.setItem('fesmoda_candidates', JSON.stringify(list)); } catch (e) {}
     }, (error) => {
       handleFirestoreError(error, OperationType.LIST, 'candidates');
     });
@@ -2174,9 +2070,7 @@ export default function App() {
     // Settings Listener
     const unsubscribeSettings = onSnapshot(doc(db, 'settings', 'global'), (doc) => {
       if (doc.exists()) {
-        const data = doc.data() as Settings;
-        setSettings(data);
-        try { localStorage.setItem('fesmoda_settings', JSON.stringify(data)); } catch (e) {}
+        setSettings(doc.data() as Settings);
       }
     }, (error) => {
       handleFirestoreError(error, OperationType.GET, 'settings/global');
@@ -2233,8 +2127,8 @@ export default function App() {
       const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as AppNotification));
       setNotifications(list);
     }, (error) => {
-      // Don't crash if notifications fail, log notice
-      console.warn("Notifications listener notice:", error);
+      // Don't crash if notifications fail, just log
+      console.error("Notifications error:", error);
     });
 
     return () => unsubscribe();
@@ -2496,7 +2390,6 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
 
   const [fedaPayPublicKey, setFedaPayPublicKey] = useState(settings?.fedaPayPublicKey || 'pk_live_-9ClDkHInRpkErYZyJn9tclV');
   const [fedaPaySecretKey, setFedaPaySecretKey] = useState(settings?.fedaPaySecretKey || 'sk_live_7o_39f91q0oN5szZf5tHVDn7');
-  const [fedaPayEnvironment, setFedaPayEnvironment] = useState<'live' | 'sandbox'>(settings?.fedaPayEnvironment || 'live');
   const [votePrice, setVotePrice] = useState(settings?.votePrice || 100);
   const [isSaving, setIsSaving] = useState(false);
   const [votes, setVotes] = useState<Vote[]>([]);
@@ -2831,34 +2724,6 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
     }
   };
 
-  const handleVerifyFedaPayTransaction = async (vote: Vote) => {
-    try {
-      const res = await fetch('/api/fedapay-verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          transactionId: vote.fedaPayTransactionId || vote.transactionId,
-          secretKey: fedaPaySecretKey,
-          environment: fedaPayEnvironment
-        })
-      });
-      const data = await res.json();
-      if (data.verified && data.isValidated) {
-        if (vote.paymentStatus !== 'completed') {
-          await handleUpdateVoteStatus(vote, 'completed');
-          alert(`Paiement FedaPay confirmé ! Le vote de ${vote.amount} vote(s) pour ${getCandidateName(vote.candidateId)} a été validé et crédité.`);
-        } else {
-          alert(`Statut FedaPay : [${(data.status || 'approved').toUpperCase()}]. Le vote est déjà validé.`);
-        }
-      } else {
-        alert(`Résultat FedaPay : Statut [${(data.status || 'Non Trouvé').toUpperCase()}]. ${data.error || 'Paiement non encore confirmé par FedaPay.'}`);
-      }
-    } catch (err: any) {
-      console.error("Erreur vérification FedaPay:", err);
-      alert(`Erreur de connexion au service FedaPay: ${err.message}`);
-    }
-  };
-
   const filteredVotes = votes.filter(v => {
     const candName = getCandidateName(v.candidateId).toLowerCase();
     const matchSearch = 
@@ -3064,7 +2929,6 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
       await setDoc(doc(db, 'settings', 'global'), {
         fedaPayPublicKey,
         fedaPaySecretKey,
-        fedaPayEnvironment,
         votePrice: Number(votePrice),
         voteGoal: Number(globalVoteGoal),
         isVotingEnabled: true,
@@ -3074,7 +2938,7 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
         topRankCount: Number(topRankCount),
         candidateCategories
       }, { merge: true });
-      alert('Paramètres généraux, configuration FedaPay et règles d\'éligibilité sauvegardés avec succès !');
+      alert('Paramètres généraux, catégories et règles d\'éligibilité sauvegardés avec succès !');
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'settings/global');
     } finally {
@@ -3487,14 +3351,10 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
       for (const colName of collectionsToPurge) {
         const snap = await getDocs(collection(db, colName));
         if (!snap.empty) {
-          const docs = snap.docs;
-          for (let i = 0; i < docs.length; i += 400) {
-            const batch = writeBatch(db);
-            const chunk = docs.slice(i, i + 400);
-            chunk.forEach(d => batch.delete(d.ref));
-            await batch.commit();
-          }
-          totalDeleted += docs.length;
+          const batch = writeBatch(db);
+          snap.docs.forEach(d => batch.delete(d.ref));
+          await batch.commit();
+          totalDeleted += snap.docs.length;
         }
       }
 
@@ -3510,13 +3370,6 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
           });
         }
       }
-
-      // Immediately sync local state and cache
-      if (isCandidatesPurged) {
-        try { localStorage.setItem('fesmoda_candidates', JSON.stringify([])); } catch (e) {}
-      }
-      if (selectAll || purgeTargets.withdrawals) setWithdrawals([]);
-      if (isVotesPurged) setVotes([]);
 
       alert(`Purge effectuée avec succès ! ${totalDeleted} élément(s) supprimé(s). Le site est propre et prêt pour une nouvelle utilisation.`);
       setIsPurgeModalOpen(false);
@@ -3748,17 +3601,6 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
               </div>
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Environnement FedaPay</label>
-                  <select 
-                    value={fedaPayEnvironment} 
-                    onChange={(e) => setFedaPayEnvironment(e.target.value as 'live' | 'sandbox')}
-                    className="w-full px-4 py-2 rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none font-bold text-xs" 
-                  >
-                    <option value="live">Live (Production)</option>
-                    <option value="sandbox">Sandbox (Test / Démo)</option>
-                  </select>
-                </div>
-                <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Clé Publique (Public Key)</label>
                   <input 
                     type="text" 
@@ -3786,31 +3628,6 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
                     onChange={(e) => setVotePrice(Number(e.target.value))}
                     className="w-full px-4 py-2 rounded-xl border border-gray-200 focus:ring-2 focus:ring-pink-500 outline-none font-bold" 
                   />
-                </div>
-
-                {/* Webhook URL Helper Box */}
-                <div className="p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-2">
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs font-bold text-gray-700">URL Webhook FedaPay</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const webhookUrl = `${window.location.origin}/api/fedapay-webhook`;
-                        navigator.clipboard.writeText(webhookUrl);
-                        alert('URL Webhook copiée !');
-                      }}
-                      className="text-xs font-bold text-pink-600 hover:underline flex items-center space-x-1"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copier</span>
-                    </button>
-                  </div>
-                  <p className="font-mono text-[11px] text-gray-600 bg-white p-2 rounded-lg border border-gray-200 break-all">
-                    {typeof window !== 'undefined' ? `${window.location.origin}/api/fedapay-webhook` : 'https://fesmoda.online/api/fedapay-webhook'}
-                  </p>
-                  <p className="text-[10px] text-gray-400">
-                    Saisissez cette URL dans votre dashboard FedaPay (Menu Développeurs &gt; Webhooks) pour la synchronisation automatique des votes.
-                  </p>
                 </div>
 
                 {/* Eligibility & Ranking Rules Section */}
@@ -4975,14 +4792,6 @@ const AdminDashboard = ({ user, candidates, settings, createNotification, blogs,
                           </td>
                           <td className="py-4 px-4 text-right">
                             <div className="flex items-center justify-end space-x-2">
-                              <button
-                                onClick={() => handleVerifyFedaPayTransaction(v)}
-                                className="px-3 py-1.5 text-xs font-bold bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-xl border border-blue-200 transition-colors flex items-center space-x-1"
-                                title="Vérifier le statut réel auprès de FedaPay API"
-                              >
-                                <RefreshCw className="w-3.5 h-3.5" />
-                                <span>Vérifier FedaPay</span>
-                              </button>
                               {isCompleted ? (
                                 <button
                                   onClick={() => handleUpdateVoteStatus(v, 'cancelled')}
@@ -6913,7 +6722,6 @@ declare global {
 
 const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candidate[], settings: Settings | null, onVoteSuccess: (candidateId: string, amount: number) => void }) => {
   const { id } = useParams<{ id: string }>();
-  const location = useLocation();
   const candidate = candidates.find(c => c.id === id);
   const [step, setStep] = useState(1);
   const [voteAmount, setVoteAmount] = useState(1);
@@ -6926,7 +6734,6 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
   const [transactionRef, setTransactionRef] = useState('');
   const [voteFailureReason, setVoteFailureReason] = useState<string | null>(null);
   const [isVerificationModalOpen, setIsVerificationModalOpen] = useState(false);
-  const [updatedCandidateTotal, setUpdatedCandidateTotal] = useState<number | null>(null);
 
   // Dynamically load FedaPay Checkout script
   useEffect(() => {
@@ -6942,132 +6749,67 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
     document.body.appendChild(script);
   }, []);
 
-  // Listen for FedaPay return parameters in URL (e.g. ?id=123&status=approved)
-  useEffect(() => {
-    if (!candidate) return;
-
-    const queryParams = new URLSearchParams(location.search);
-    const urlTxId = queryParams.get('id') || queryParams.get('transaction_id') || queryParams.get('reference');
-    const urlStatus = queryParams.get('status') || queryParams.get('state');
-    const urlVoteQty = Number(queryParams.get('amount') || queryParams.get('votes')) || voteAmount || 1;
-
-    if (urlTxId && (urlStatus === 'approved' || urlStatus === 'completed' || urlStatus === 'transferred' || urlStatus === 'success')) {
-      handleProcessVotePayment(true, urlTxId, undefined, undefined, urlVoteQty);
-    }
-  }, [location.search, candidate]);
-
   if (!candidate) return <div className="pt-32 text-center text-gray-600 font-bold">Candidat non trouvé</div>;
 
   const pricePerVote = settings?.votePrice || 100;
   const totalPrice = voteAmount * pricePerVote;
   const publicKey = settings?.fedaPayPublicKey || 'pk_live_-9ClDkHInRpkErYZyJn9tclV';
-  const environment = settings?.fedaPayEnvironment || 'live';
   const targetGoal = candidate.voteGoal || settings?.voteGoal || VOTE_GOAL;
 
   const handleProcessVotePayment = async (
     isValidated: boolean,
     customTxId?: string,
-    reason?: string,
-    fedaPayTxId?: string,
-    overrideQty?: number
+    reason?: string
   ) => {
     setIsProcessing(true);
-    const qtyToApply = overrideQty || voteAmount;
-    const txId = customTxId || `FEDA-${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
-    const voteDocId = `vote-${txId.replace(/[^a-zA-Z0-9_]/g, '')}`;
-    setTransactionRef(txId);
-
     try {
+      const voteId = Math.random().toString(36).substring(2, 11);
+      const txId = customTxId || `FEDA-${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
+      setTransactionRef(txId);
+
+      const status: 'completed' | 'cancelled' = isValidated ? 'completed' : 'cancelled';
+
+      const newVote: Vote = {
+        id: voteId,
+        candidateId: candidate.id,
+        voterEmail: voterEmail || "visiteur@fesmoda.com",
+        voterName: voterName || undefined,
+        voterPhone: voterPhone || undefined,
+        amount: voteAmount,
+        paymentStatus: status,
+        paymentMethod: paymentMethod === 'momo' ? 'Mobile Money (FedaPay)' : 'Carte Bancaire (FedaPay)',
+        transactionId: txId,
+        createdAt: new Date().toISOString(),
+        failureReason: isValidated ? undefined : (reason || 'Paiement non validé par l\'agrégateur FedaPay'),
+        validatedAt: isValidated ? new Date().toISOString() : undefined,
+      };
+
+      // Record transaction in Firestore
+      await setDoc(doc(db, 'votes', voteId), newVote);
+
       if (isValidated) {
-        let newTotal = (candidate.voteCount || 0) + qtyToApply;
+        // Increment candidate votes ONLY IF payment is verified!
+        const candidateRef = doc(db, 'candidates', candidate.id);
+        const candidateSnap = await getDoc(candidateRef);
+        const currentVotes = candidateSnap.exists() ? ((candidateSnap.data() as Candidate).voteCount || 0) : 0;
+        const newTotal = currentVotes + voteAmount;
         
-        try {
-          // Idempotency check: verify if this vote transaction has already been processed in Firestore
-          const voteDocRef = doc(db, 'votes', voteDocId);
-          const existingVoteSnap = await getDoc(voteDocRef);
+        await updateDoc(candidateRef, {
+          voteCount: increment(voteAmount),
+          isEligible: newTotal >= targetGoal
+        });
 
-          if (existingVoteSnap.exists()) {
-            const existingVote = existingVoteSnap.data() as Vote;
-            if (existingVote.paymentStatus === 'completed') {
-              setUpdatedCandidateTotal(candidate.voteCount);
-              setStep(3);
-              setIsProcessing(false);
-              return;
-            }
-          }
-
-          const newVote: Vote = {
-            id: voteDocId,
-            candidateId: candidate.id,
-            voterEmail: voterEmail || "visiteur@fesmoda.com",
-            voterName: voterName || undefined,
-            voterPhone: voterPhone || undefined,
-            amount: qtyToApply,
-            paymentStatus: 'completed',
-            paymentMethod: paymentMethod === 'momo' ? 'Mobile Money (FedaPay)' : 'Carte Bancaire (FedaPay)',
-            transactionId: txId,
-            fedaPayTransactionId: fedaPayTxId,
-            createdAt: new Date().toISOString(),
-            validatedAt: new Date().toISOString(),
-          };
-
-          await setDoc(voteDocRef, newVote, { merge: true });
-
-          const candidateRef = doc(db, 'candidates', candidate.id);
-          const candidateSnap = await getDoc(candidateRef);
-          const currentVotes = candidateSnap.exists() ? ((candidateSnap.data() as Candidate).voteCount || 0) : (candidate.voteCount || 0);
-          newTotal = currentVotes + qtyToApply;
-
-          await updateDoc(candidateRef, {
-            voteCount: increment(qtyToApply),
-            isEligible: newTotal >= targetGoal
-          });
-        } catch (dbErr) {
-          console.warn("Firestore vote sync notice (Quota or network):", dbErr);
-        }
-
-        setUpdatedCandidateTotal(newTotal);
-
-        // Always credit vote in local state & localStorage so candidates' votes are never lost
-        await onVoteSuccess(candidate.id, qtyToApply);
+        // Trigger callback for notification
+        await onVoteSuccess(candidate.id, voteAmount);
         setStep(3); // Success step
       } else {
-        try {
-          const voteDocRef = doc(db, 'votes', voteDocId);
-          const newVote: Vote = {
-            id: voteDocId,
-            candidateId: candidate.id,
-            voterEmail: voterEmail || "visiteur@fesmoda.com",
-            voterName: voterName || undefined,
-            voterPhone: voterPhone || undefined,
-            amount: qtyToApply,
-            paymentStatus: 'cancelled',
-            paymentMethod: paymentMethod === 'momo' ? 'Mobile Money (FedaPay)' : 'Carte Bancaire (FedaPay)',
-            transactionId: txId,
-            fedaPayTransactionId: fedaPayTxId,
-            createdAt: new Date().toISOString(),
-            failureReason: reason || 'Paiement non validé par l\'agrégateur FedaPay',
-          };
-          await setDoc(voteDocRef, newVote, { merge: true });
-        } catch (dbErr) {
-          console.warn("Firestore vote cancellation record notice:", dbErr);
-        }
-
+        // Payment failed or cancelled -> DO NOT increment candidate votes!
         setVoteFailureReason(reason || 'Paiement non confirmé ou annulé sur la passerelle FedaPay.');
         setStep(4); // Cancelled / Failed step
       }
     } catch (error) {
-      console.warn("Erreur traitement vote FedaPay:", error);
-      // Fallback: If validated, still show success
-      if (isValidated) {
-        const fallbackTotal = (candidate.voteCount || 0) + qtyToApply;
-        setUpdatedCandidateTotal(fallbackTotal);
-        await onVoteSuccess(candidate.id, qtyToApply);
-        setStep(3);
-      } else {
-        setVoteFailureReason("Traitement du paiement interrompu.");
-        setStep(4);
-      }
+      console.error("Erreur lors de la vérification du paiement:", error);
+      alert("Erreur lors du traitement de la transaction. Veuillez réessayer.");
     } finally {
       setIsProcessing(false);
     }
@@ -7083,16 +6825,9 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
       try {
         const widget = window.FedaPay.init({
           public_key: publicKey,
-          environment: environment,
           transaction: {
             amount: totalPrice,
-            description: `Vote FESMODA: ${voteAmount} vote(s) pour ${candidate.name}`,
-            custom_metadata: {
-              candidate_id: candidate.id,
-              vote_amount: voteAmount,
-              voter_email: voterEmail,
-              voter_phone: voterPhone
-            }
+            description: `Vote FESMODA: ${voteAmount} vote(s) pour ${candidate.name}`
           },
           customer: {
             email: voterEmail || 'voter@fesmoda.com',
@@ -7115,18 +6850,16 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
               reason === window.FedaPay?.CHECKOUT_COMPLETED;
 
             const txRef = transaction?.reference || `FEDA-${transaction?.id || Date.now()}`;
-            const fedaId = transaction?.id ? String(transaction.id) : undefined;
 
             if (isApproved) {
-              handleProcessVotePayment(true, txRef, undefined, fedaId);
+              handleProcessVotePayment(true, txRef);
             } else {
               handleProcessVotePayment(
                 false, 
                 txRef, 
                 statusStr === 'declined'
                   ? 'Transaction rejetée par l\'opérateur bancaire ou Mobile Money'
-                  : 'Paiement non validé ou abandonné par l\'utilisateur sur FedaPay',
-                fedaId
+                  : 'Paiement non validé ou abandonné par l\'utilisateur sur FedaPay'
               );
             }
           }
@@ -7160,7 +6893,7 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
           {settings?.showEligibilityBadge !== false && candidate.isEligible && (
             <div className="mt-2 inline-flex items-center space-x-1.5 bg-green-50 text-green-700 px-3 py-1 rounded-full text-xs font-bold border border-green-200">
               <CheckCircle2 className="w-4 h-4 text-green-600" />
-              <span>Candidat Éligible ({candidate.voteCount || 0} votes)</span>
+              <span>Candidat Éligible</span>
             </div>
           )}
           <p className="text-gray-500 text-sm mt-2">Soutenez votre candidat préféré avec FedaPay (MTN, Moov, Celtiis, Carte).</p>
@@ -7191,25 +6924,6 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
                 >
                   +
                 </button>
-              </div>
-
-              {/* Quick Vote Amount Buttons */}
-              <div className="flex items-center justify-between gap-1.5 pt-2">
-                {[1, 5, 10, 20, 50, 100].map(qty => (
-                  <button
-                    key={qty}
-                    type="button"
-                    onClick={() => setVoteAmount(qty)}
-                    className={cn(
-                      "flex-1 py-1.5 rounded-lg text-xs font-bold border transition-all",
-                      voteAmount === qty
-                        ? "bg-pink-600 text-white border-pink-600 shadow-sm"
-                        : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-pink-50 hover:border-pink-200"
-                    )}
-                  >
-                    +{qty}
-                  </button>
-                ))}
               </div>
             </div>
 
@@ -7332,7 +7046,7 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
             <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-900 via-indigo-900 to-purple-900 text-white flex items-center justify-between shadow-md">
               <div>
                 <p className="text-xs font-black uppercase tracking-wider text-pink-300">Paiement Propulsé par</p>
-                <p className="text-lg font-black tracking-tight mt-0.5">FedaPay {environment === 'sandbox' ? 'Sandbox (Test)' : 'Live'}</p>
+                <p className="text-lg font-black tracking-tight mt-0.5">FedaPay Live</p>
               </div>
               <div className="text-right text-[10px] text-gray-300">
                 <p className="font-bold">Cryptage SSL 256-bit</p>
@@ -7371,14 +7085,7 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
             <div>
               <h3 className="text-2xl font-black text-gray-900 uppercase tracking-tight">Vote Enregistré & Validé !</h3>
               <p className="text-gray-600 text-sm mt-1">
-                Paiement confirmé par l'agrégateur FedaPay. Vos <span className="font-bold text-pink-600">{voteAmount} vote(s)</span> pour <span className="font-bold text-gray-900">{candidate.name}</span> ont été automatiquement crédités.
-              </p>
-            </div>
-
-            <div className="p-4 bg-emerald-50/60 rounded-2xl border border-emerald-200 text-center space-y-1">
-              <p className="text-xs text-emerald-800 font-bold uppercase tracking-wider">Nouveau Total du Candidat</p>
-              <p className="text-3xl font-black text-emerald-700">
-                {(updatedCandidateTotal !== null ? updatedCandidateTotal : ((candidate.voteCount || 0) + voteAmount)).toLocaleString('fr-FR')} Votes
+                Paiement confirmé par l'agrégateur FedaPay. Vos <span className="font-bold text-pink-600">{voteAmount} vote(s)</span> pour <span className="font-bold text-gray-900">{candidate.name}</span> ont été ajoutés.
               </p>
             </div>
 
@@ -7397,14 +7104,12 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
               </div>
             </div>
 
-            <div className="space-y-3">
-              <Link 
-                to="/candidates" 
-                className="inline-block w-full py-4 bg-pink-600 text-white rounded-2xl font-black uppercase tracking-wider hover:bg-pink-700 transition-colors shadow-lg shadow-pink-200 text-sm"
-              >
-                Retour au Classement des Candidats
-              </Link>
-            </div>
+            <Link 
+              to="/candidates" 
+              className="inline-block w-full py-4 bg-pink-600 text-white rounded-2xl font-black uppercase tracking-wider hover:bg-pink-700 transition-colors shadow-lg shadow-pink-200 text-sm"
+            >
+              Retour à la liste des candidats
+            </Link>
           </div>
         ) : (
           <div className="text-center py-6 space-y-6">
@@ -7450,7 +7155,7 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
         )}
       </motion.div>
 
-      {/* Verification Simulation & Direct Validation Modal */}
+      {/* Verification Simulation Modal for sandbox/preview testing */}
       {isVerificationModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 text-left shadow-2xl border border-pink-100 space-y-5">
@@ -7459,14 +7164,14 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
                 <CreditCard className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-lg font-black text-gray-900 uppercase">Vérification Paiement FedaPay</h3>
-                <p className="text-xs text-gray-500">Contrôle et mise à jour automatique des votes</p>
+                <h3 className="text-lg font-black text-gray-900 uppercase">Vérification FedaPay</h3>
+                <p className="text-xs text-gray-500">Contrôle de validation du paiement en direct</p>
               </div>
             </div>
 
             <div className="p-4 bg-gray-50 rounded-2xl border border-gray-200 text-xs text-gray-600 space-y-1">
-              <p className="font-bold text-gray-900">Validation directe du paiement :</p>
-              <p>Chaque paiement FedaPay validé augmente automatiquement le nombre de votes du candidat <strong className="text-gray-900">{candidate.name}</strong> ({voteAmount} votes à créditer).</p>
+              <p className="font-bold text-gray-900">Résultat du contrôle d'agrégateur :</p>
+              <p>Chaque vote est vérifié auprès de FedaPay avant d'incrémenter les voix du candidat. Choisissez le statut de test :</p>
             </div>
 
             <div className="space-y-3 pt-2">
@@ -7478,13 +7183,13 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
                 className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-bold text-sm shadow-md flex items-center justify-center space-x-2"
               >
                 <CheckCircle2 className="w-5 h-5" />
-                <span>Valider le Paiement & Incrémenter Votes</span>
+                <span>Valider le Paiement (Paiement Confirmé)</span>
               </button>
 
               <button
                 onClick={() => {
                   setIsVerificationModalOpen(false);
-                  handleProcessVotePayment(false, undefined, "Paiement non confirmé ou annulé par l'utilisateur sur FedaPay");
+                  handleProcessVotePayment(false, undefined, "Paiement annulé par l'utilisateur ou rejeté par l'agrégateur FedaPay");
                 }}
                 className="w-full py-3.5 bg-red-600 hover:bg-red-700 text-white rounded-2xl font-bold text-sm shadow-md flex items-center justify-center space-x-2"
               >
@@ -7503,63 +7208,6 @@ const VotePage = ({ candidates, settings, onVoteSuccess }: { candidates: Candida
         </div>
       )}
     </div>
-  );
-};
-
-export const AnimatedCounter = ({ 
-  value, 
-  duration = 800, 
-  className = "" 
-}: { 
-  value: number; 
-  duration?: number; 
-  className?: string;
-}) => {
-  const [count, setCount] = useState(value);
-  const [isBumped, setIsBumped] = useState(false);
-
-  useEffect(() => {
-    const startValue = count;
-    const endValue = value;
-    const diff = endValue - startValue;
-
-    if (diff === 0) return;
-
-    if (startValue !== 0 && diff > 0) {
-      setIsBumped(true);
-      const timer = setTimeout(() => setIsBumped(false), 800);
-    }
-
-    const startTime = performance.now();
-    let animationFrameId: number;
-
-    const updateCount = (now: number) => {
-      const elapsed = now - startTime;
-      const progress = Math.min(elapsed / duration, 1);
-      const easeOut = 1 - Math.pow(1 - progress, 3);
-      const currentCount = Math.round(startValue + diff * easeOut);
-      setCount(currentCount);
-
-      if (progress < 1) {
-        animationFrameId = requestAnimationFrame(updateCount);
-      } else {
-        setCount(endValue);
-      }
-    };
-
-    animationFrameId = requestAnimationFrame(updateCount);
-
-    return () => cancelAnimationFrame(animationFrameId);
-  }, [value, duration]);
-
-  return (
-    <motion.span
-      animate={isBumped ? { scale: [1, 1.25, 1] } : { scale: 1 }}
-      transition={{ duration: 0.4 }}
-      className={cn("inline-block transition-transform", className)}
-    >
-      {count.toLocaleString('fr-FR')}
-    </motion.span>
   );
 };
 
@@ -7617,9 +7265,7 @@ export const StatsPage = ({ candidates, settings }: { candidates: Candidate[]; s
           </div>
           <div>
             <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Total Votes Enregistrés</p>
-            <p className="text-3xl font-black text-gray-900">
-              <AnimatedCounter value={totalVotes} />
-            </p>
+            <p className="text-3xl font-black text-gray-900">{totalVotes.toLocaleString()}</p>
           </div>
         </div>
       </div>
@@ -7652,9 +7298,7 @@ export const StatsPage = ({ candidates, settings }: { candidates: Candidate[]; s
                 <h3 className="font-bold text-gray-900 text-lg">{podium[1].name}</h3>
                 <span className="text-xs text-slate-500 font-bold uppercase tracking-wider">{podium[1].category}</span>
                 <div className="w-full bg-slate-100 border border-slate-200 p-4 rounded-t-3xl text-center mt-4 min-h-[120px] flex flex-col justify-center">
-                  <p className="text-2xl font-black text-slate-700">
-                    <AnimatedCounter value={podium[1].voteCount} />
-                  </p>
+                  <p className="text-2xl font-black text-slate-700">{podium[1].voteCount}</p>
                   <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Votes</p>
                 </div>
               </motion.div>
@@ -7681,9 +7325,7 @@ export const StatsPage = ({ candidates, settings }: { candidates: Candidate[]; s
                 <h3 className="font-black text-gray-900 text-xl">{podium[0].name}</h3>
                 <span className="text-xs text-pink-600 font-bold uppercase tracking-wider">{podium[0].category}</span>
                 <div className="w-full bg-yellow-50 border border-yellow-200 p-6 rounded-t-3xl text-center mt-4 min-h-[150px] flex flex-col justify-center shadow-lg shadow-yellow-100">
-                  <p className="text-3xl font-black text-yellow-600">
-                    <AnimatedCounter value={podium[0].voteCount} />
-                  </p>
+                  <p className="text-3xl font-black text-yellow-600">{podium[0].voteCount}</p>
                   <p className="text-[10px] text-yellow-600 font-bold uppercase tracking-widest">Votes</p>
                 </div>
               </motion.div>
@@ -7708,9 +7350,7 @@ export const StatsPage = ({ candidates, settings }: { candidates: Candidate[]; s
                 <h3 className="font-bold text-gray-900 text-lg">{podium[2].name}</h3>
                 <span className="text-xs text-amber-600/70 font-bold uppercase tracking-wider">{podium[2].category}</span>
                 <div className="w-full bg-amber-50/50 border border-amber-100 p-4 rounded-t-3xl text-center mt-4 min-h-[100px] flex flex-col justify-center">
-                  <p className="text-2xl font-black text-amber-700">
-                    <AnimatedCounter value={podium[2].voteCount} />
-                  </p>
+                  <p className="text-2xl font-black text-amber-700">{podium[2].voteCount}</p>
                   <p className="text-[10px] text-amber-600 font-bold uppercase tracking-widest">Votes</p>
                 </div>
               </motion.div>
@@ -7739,11 +7379,7 @@ export const StatsPage = ({ candidates, settings }: { candidates: Candidate[]; s
                     <img src={leader.photoUrl} alt={leader.name} className="w-16 h-16 rounded-full object-cover border-2 border-pink-100" referrerPolicy="no-referrer" />
                     <div>
                       <p className="font-bold text-gray-900 text-lg">{leader.name}</p>
-                      <p className="text-xs text-gray-500 font-medium flex items-center gap-1">
-                        <span>En tête avec</span>
-                        <AnimatedCounter value={leader.voteCount} className="font-bold text-pink-600" />
-                        <span>votes</span>
-                      </p>
+                      <p className="text-xs text-gray-500 font-medium">En tête avec <span className="font-bold text-pink-600">{leader.voteCount}</span> votes</p>
                     </div>
                   </div>
                 ) : (
@@ -7833,9 +7469,7 @@ export const StatsPage = ({ candidates, settings }: { candidates: Candidate[]; s
                     <div className="flex items-center space-x-8 md:text-right">
                       <div>
                         <p className="text-xs text-gray-400 uppercase tracking-widest font-bold">Total Votes</p>
-                        <p className="text-2xl font-black text-pink-600">
-                          <AnimatedCounter value={c.voteCount} />
-                        </p>
+                        <p className="text-2xl font-black text-pink-600">{c.voteCount.toLocaleString()}</p>
                       </div>
                       <div>
                         <p className="text-xs text-gray-400 uppercase tracking-widest font-bold">Part des Votes</p>
@@ -7848,9 +7482,7 @@ export const StatsPage = ({ candidates, settings }: { candidates: Candidate[]; s
                   <div className="space-y-2">
                     <div className="flex justify-between text-xs text-gray-400">
                       <span>Objectif éligibilité ({progressPercentage}%)</span>
-                      <span className="font-bold text-gray-700 inline-flex items-center gap-1">
-                        <AnimatedCounter value={c.voteCount} className="font-bold text-gray-700" /> / {c.voteGoal || 2000} votes
-                      </span>
+                      <span className="font-bold text-gray-700">{c.voteCount} / {c.voteGoal || 2000} votes</span>
                     </div>
                     <div className="w-full h-3 bg-pink-50 rounded-full overflow-hidden">
                       <div 

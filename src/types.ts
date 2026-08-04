@@ -33,7 +33,6 @@ export interface Vote {
   paymentStatus: 'pending' | 'completed' | 'failed' | 'cancelled';
   paymentMethod?: string;
   transactionId: string;
-  fedaPayTransactionId?: string;
   createdAt: string;
   failureReason?: string;
   validatedAt?: string;
@@ -42,8 +41,6 @@ export interface Vote {
 export interface Settings {
   fedaPayPublicKey: string;
   fedaPaySecretKey: string;
-  fedaPayEnvironment?: 'live' | 'sandbox';
-  fedaPayWebhookUrl?: string;
   votePrice: number;
   voteGoal?: number;
   isVotingEnabled: boolean;
